@@ -4,9 +4,9 @@
 
 1. Start from the latest `dev` and create a short-lived branch, for example `codex/research-output`.
 2. Push the work branch and open a pull request into `dev`. Squash merge it with a commit message that follows the format below.
-3. On the merged `dev` commit, run `node --test tests/research-bundle.test.mjs`. For release changes, install the package in a fresh pilot project, run a public-web investigation, and resume it in a fresh session from `research.json`.
+3. On the merged `dev` commit, run `node --test`. For release changes, install from the GitHub marketplace using the `dev` ref in a fresh pilot project, run a public-web investigation, resume it from its checkpoint in a fresh session, and continue from the finished `research.json`. Run the matched Codex comparisons when changing exploration behavior. [Evaluation cases](tests/CASE_MATRIX.md)
 4. After validation, open a `dev` → `main` pull request and use a merge commit so future releases share the same history. The `main` ruleset requires a pull request.
-5. Tag the merged `main` commit after checking the manifest version and attach the matching package to the GitHub release. Mark the `v0.1.0` release as a pre-release.
+5. Tag the merged `main` commit after checking that the manifest version and both README install commands match the release. Attach the matching pilot ZIP to the GitHub release and verify installation from the published Git tag.
 
 ## Commit messages
 
