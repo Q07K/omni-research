@@ -1,12 +1,14 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "omni-research",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Research public web sources, trace changes and connections, and continue from saved evidence.",
   "extensions": {
     "com.openai": {
       "interface": {
-        "displayName": "Omni Research"
+        "displayName": "Omni Research",
+        "logo": "./assets/omni-research-icon.png",
+        "composerIcon": "./assets/omni-research-icon.png"
       }
     }
   }

@@ -17,6 +17,8 @@ async function install() {
       !projectConfig.includes(`[plugins."${pluginId}"]`)) {
     throw new Error('Run this installer from the new-project ZIP.');
   }
+  const manifestPath = join(root, 'plugins', pluginName, 'plugin.json');
+  const { version } = JSON.parse(readFileSync(manifestPath, 'utf8'));
 
   const server = spawn('codex', ['app-server', '--listen', 'stdio://'], {
     cwd: root,
@@ -63,7 +65,7 @@ async function install() {
   }
 
   try {
-    await call('initialize', { clientInfo: { name: 'omni_research_pilot', version: '0.1.0' }, capabilities: { experimentalApi: true } });
+    await call('initialize', { clientInfo: { name: 'omni_research_pilot', version }, capabilities: { experimentalApi: true } });
     server.stdin.write('{"method":"initialized"}\n');
     const { config } = await call('config/read', { cwd: root, includeLayers: false });
     if (config?.plugins?.[pluginId]?.enabled !== true) {

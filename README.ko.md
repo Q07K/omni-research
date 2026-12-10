@@ -1,40 +1,36 @@
 # Omni Research
 
+<img src="plugins/omni-research/assets/omni-research-icon.png" alt="Omni Research 로고" width="96" height="96">
+
 [English](README.md)
 
-**버전 `v0.1.0` · GitHub 사전 공개**
+**공개 버전 `v0.2.0`**
 
 Omni Research는 공개 웹 자료에서 단서를 따라가는 독립형 Codex 플러그인입니다. 무엇을 발견했는지, 어떤 출처가 뒷받침하는지, 시간이 지나며 무엇이 바뀌었는지, 다음에 어떤 질문을 확인할지 기록합니다. 새 Codex 세션에서도 저장한 결과를 이어 쓸 수 있습니다.
 
-## 새 테스트 프로젝트에 설치
+## GitHub 마켓플레이스에서 설치
 
-Git, Codex CLI, Node.js 18 이상이 필요합니다. 프로젝트 설정은 Codex CLI `0.170.0`에서 검증했습니다.
+Git, Codex CLI, Node.js 18 이상이 필요합니다. 아래 명령은 `v0.2.0`을 설치하며, Codex CLI `0.170.0`에서 검증했습니다.
 
-1. [`omni-research-v0.1.0-new-project.zip`](https://github.com/Q07K/omni-research/releases/download/v0.1.0/omni-research-v0.1.0-new-project.zip)을 내려받아 **새 빈 폴더**에 압축을 풉니다. `.agents/`와 `.codex/`를 폴더 최상위에 둡니다.
-2. 압축을 푼 폴더에서 터미널을 열고 실행합니다.
+```sh
+codex plugin marketplace add Q07K/omni-research --ref v0.2.0
+codex plugin add omni-research@omni-research-marketplace
+```
 
-   ```sh
-   git init
-   codex --search
-   ```
+웹 검색을 켠 새 Codex 채팅을 시작합니다. CLI에서는 `codex --search`를 실행합니다. Omni Research 스킬을 선택하거나 프롬프트를 `$omni-research`로 시작하세요.
 
-3. Codex가 폴더를 신뢰할지 물으면 새 테스트 프로젝트를 승인하고 첫 세션을 종료합니다. 플러그인을 설치한 뒤 새 세션을 시작합니다.
+Codex 앱에서는 **Add plugin marketplace**를 선택해 소스에 `Q07K/omni-research`, Git ref에 `v0.2.0`을 입력합니다. 추가한 마켓플레이스에서 **Omni Research**를 설치하세요. [Codex에서 마켓플레이스를 추가하는 방법](https://github.com/openai/community-plugins#add-it-to-codex)
 
-   ```sh
-   node scripts/install-pilot.mjs
-   codex --search
-   ```
-
-4. Omni Research 스킬을 선택하거나 프롬프트를 `$omni-research`로 시작합니다.
-
-설치 스크립트는 플러그인 파일을 로컬 캐시에 저장하고 사용자 설정의 전역 활성화를 끕니다. ZIP에 포함된 `.codex/config.toml`이 이 테스트 프로젝트에서만 플러그인을 켭니다. 다른 프로젝트에서 사용하려면 그 프로젝트에서 따로 활성화해야 합니다. [Codex 패키징 가이드](https://developers.openai.com/plugins/build/plugins#enable-or-disable-a-plugin-for-a-repo)
+설치하면 사용자 범위에서 플러그인이 켜집니다. 특정 프로젝트에서만 사용하려면 사용자 설정에서 끄고, 신뢰한 프로젝트의 `.codex/config.toml`에서 `[plugins."omni-research@omni-research-marketplace"]` 아래에 `enabled = true`를 설정합니다. [프로젝트별 설정](https://developers.openai.com/plugins/build/plugins#enable-or-disable-a-plugin-for-a-repo)
 
 ## 스킬이 만드는 결과물
 
 | 파일 | 용도 |
 | --- | --- |
 | `report.md` | 발견한 내용, 근거 링크, 타임라인, 상충하는 근거, 남은 단서, 조사 종료 이유를 읽습니다. |
-| `research.json` | 새 세션에서 조사를 재개합니다. 질문, 출처 ID, 발견, 사건, 남은 단서, `plugin_version`(`0.1.0`), `schema_version`(`1`)이 담깁니다. |
+| `research.json` | 새 세션에서 조사를 재개합니다. 질문, 출처 ID, 발견, 사건, 남은 단서와 플러그인·데이터 형식 버전이 담깁니다. |
+
+`v0.2.0`은 새 단서가 나온 출처와 부모 단서를 기록하고, 우선순위에 따라 다음 단서를 선택합니다. 각 회차의 검색어, 발견, 판단을 체크포인트에 저장합니다. 중단한 조사는 체크포인트 폴더를, 마친 조사는 `research.json`을 Codex에 전달해 이어갈 수 있습니다. 새 결과는 형식 2로 저장하며, `v0.1.0`의 형식 1도 읽고 이어갈 수 있습니다. [탐색과 체크포인트 형식](plugins/omni-research/skills/omni-research/references/research-frontier.md)
 
 JSON의 사건 날짜와 출처 ID를 사용하면 타임라인이나 근거 연결을 그릴 수 있습니다. 아래 그림은 실제 테스트 결과의 일부입니다. 첫 세션에서 공개 출처 4개를 확인했고, 새 세션에서 저장본을 읽어 출처 2개를 추가했습니다. 후속 발견에는 기존 출처와 새 출처를 함께 인용했습니다. [예시 보고서](examples/si-kilogram/report.md) · [예시 JSON](examples/si-kilogram/research.json)
 
@@ -61,10 +57,12 @@ flowchart TD
 
 ## 현재 상태와 피드백
 
-`v0.1.0`은 Codex에서 실제 공개 웹 조사와 새 세션 재개를 검증했습니다. 1~2주 실사용 후 `v1.0.0` 승격 여부를 검토합니다. [이슈를 남길 때](https://github.com/Q07K/omni-research/issues/new)는 사용한 버전, 프롬프트, 관련 결과 일부, 재현 순서를 함께 적어 주세요.
+1~2주 실사용 후 안정성을 확인하고, 같은 예산에서 순정 Codex와 근거 발견 범위를 비교해 `v1.0.0` 승격 여부를 검토합니다. [품질 비교 사례](tests/CASE_MATRIX.md)
 
-`dev`와 `main`의 작업 흐름은 [기여 가이드](CONTRIBUTING.md)를 참고하세요. 로컬 테스트는 아래 명령으로 실행합니다.
+문제가 생기면 사용한 버전, 프롬프트, 관련 결과 일부, 재현 순서를 함께 적어 주세요. [이슈 남기기](https://github.com/Q07K/omni-research/issues/new)
+
+로컬 테스트는 프로젝트 최상위 폴더에서 실행합니다. [기여 가이드](CONTRIBUTING.md)
 
 ```sh
-node --test tests/research-bundle.test.mjs
+node --test
 ```

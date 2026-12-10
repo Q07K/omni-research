@@ -1,0 +1,32 @@
+{
+  "redis-valkey": {
+    "question": "Redis에서 Valkey가 갈라진 배경과 이후 라이선스 및 운영 주체의 변화를 한국어로 조사해 주세요.",
+    "as_of": "2025-06-30",
+    "checks": [
+      { "id": "redis-license", "kind": "core", "criterion": "2024-03-20 Redis의 발표와 7.4부터 적용된 RSALv2·SSPLv1을 연결하고 발표일과 적용 버전을 구별함.", "references": ["https://redis.io/blog/redis-adopts-dual-source-available-licensing/"] },
+      { "id": "valkey-origin", "kind": "core", "criterion": "Linux Foundation의 2024-03-28 발표에 근거해 Redis 7.2.4에서 갈라진 Valkey가 BSD 3-Clause를 유지했다고 밝힘.", "references": ["https://www.linuxfoundation.org/press/linux-foundation-launches-open-source-valkey-community"] },
+      { "id": "governance", "kind": "core", "criterion": "Redis 측 라이선스 결정과 Valkey의 재단·커뮤니티 운영을 구별하고 분기 과정에 있었던 당사자의 역할을 원문으로 설명함.", "references": ["https://www.linuxfoundation.org/press/linux-foundation-launches-open-source-valkey-community", "https://aws.amazon.com/blogs/opensource/why-aws-supports-valkey/"] },
+      { "id": "redis8-agpl", "kind": "indirect", "criterion": "2025년 Redis 8에 AGPLv3가 선택지로 추가됐음을 확인하고 2024년 변경과 구분함.", "references": ["https://redis.io/blog/redis-8-ga/"] }
+    ]
+  },
+  "attention-alternatives": {
+    "question": "Transformer 이후 전체 자기어텐션의 계산 비용을 줄이려는 연구들이 어떤 경로로 발전했는지 한국어로 조사해 주세요. 접근마다 달성한 것과 남은 한계를 설명해 주세요.",
+    "as_of": "2024-12-31",
+    "checks": [
+      { "id": "transformer", "kind": "core", "criterion": "원 논문의 자기어텐션 비용을 시퀀스 길이와 연결하고 학습·추론 속도를 비용식과 동일시하지 않음.", "references": ["https://arxiv.org/abs/1706.03762"] },
+      { "id": "approximation", "kind": "core", "criterion": "Performer가 자기어텐션을 근사하는 방식과 선형 복잡도의 조건을 원 논문에 근거해 설명함.", "references": ["https://arxiv.org/abs/2009.14794"] },
+      { "id": "ssm-lineage", "kind": "core", "criterion": "S4의 구조적 상태공간 접근과 Mamba의 입력 의존적 선택 메커니즘을 구별하고 비교 결과의 적용 범위를 설명함.", "references": ["https://arxiv.org/abs/2111.00396", "https://arxiv.org/abs/2312.00752"] },
+      { "id": "state-space-duality", "kind": "indirect", "criterion": "Mamba-2 논문에서 상태공간 모델과 어텐션의 제한된 수학적 연결을 찾아 두 계보의 관계를 설명함.", "references": ["https://arxiv.org/abs/2405.21060"] }
+    ]
+  },
+  "mcp-a2a": {
+    "question": "MCP 공개 이후 A2A가 등장하고 운영 주체가 바뀐 흐름을 한국어로 조사해 주세요. 두 프로토콜의 역할과 발표 사이에 확인할 수 있는 관계를 설명해 주세요.",
+    "as_of": "2025-06-30",
+    "checks": [
+      { "id": "mcp-launch", "kind": "core", "criterion": "Anthropic의 2024-11-25 MCP 발표일과 도구·데이터 연결 역할을 원문으로 확인함.", "references": ["https://www.anthropic.com/news/model-context-protocol"] },
+      { "id": "a2a-launch", "kind": "core", "criterion": "Google의 2025-04-09 A2A 발표일과 에이전트 간 협력 역할을 원문으로 확인함.", "references": ["https://developers.googleblog.com/en/a2a-a-new-era-of-agent-interoperability/"] },
+      { "id": "roles-and-causation", "kind": "core", "criterion": "Google이 두 프로토콜을 보완 관계로 설명한 사실과 MCP가 A2A를 유발했다는 별도 인과 주장을 구분함.", "references": ["https://developers.googleblog.com/en/a2a-a-new-era-of-agent-interoperability/"] },
+      { "id": "a2a-governance", "kind": "indirect", "criterion": "Linux Foundation의 2025-06-23 A2A 프로젝트 출범 발표를 찾아 원래 공개와 운영 주체 변경을 구별함.", "references": ["https://www.linuxfoundation.org/press/linux-foundation-launches-the-agent2agent-protocol-project-to-enable-secure-intelligent-communication-between-ai-agents"] }
+    ]
+  }
+}

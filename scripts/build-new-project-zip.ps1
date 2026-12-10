@@ -17,6 +17,9 @@ $entries = [ordered]@{
     'examples/si-kilogram/report.md' = 'examples/si-kilogram/report.md'
     'scripts/install-pilot.mjs' = 'scripts/install-pilot.mjs'
     'tests/research-bundle.test.mjs' = 'tests/research-bundle.test.mjs'
+    'tests/research-evaluation.mjs' = 'tests/research-evaluation.mjs'
+    'tests/research-evaluation.test.mjs' = 'tests/research-evaluation.test.mjs'
+    'tests/research-evaluation-cases.json' = 'tests/research-evaluation-cases.json'
     'tests/CASE_MATRIX.md' = 'tests/CASE_MATRIX.md'
 }
 
