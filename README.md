@@ -1,40 +1,36 @@
 # Omni Research
 
+<img src="plugins/omni-research/assets/omni-research-icon.png" alt="Omni Research logo" width="96" height="96">
+
 [한국어](README.ko.md)
 
-**Version `v0.1.0` · GitHub pre-release**
+**Release `v0.2.0`**
 
 Omni Research is a standalone Codex plugin for following leads across the public web. It records what you found, which sources support it, what changed over time, and what you can investigate next. A fresh Codex session can continue from the saved data.
 
-## Install in a new pilot project
+## Install from the GitHub marketplace
 
-You need Git, Codex CLI, and Node.js 18 or later. The project setup was tested with Codex CLI `0.170.0`.
+You need Git, Codex CLI, and Node.js 18 or later. The commands install `v0.2.0` and were verified with Codex CLI `0.170.0`.
 
-1. Download [`omni-research-v0.1.0-new-project.zip`](https://github.com/Q07K/omni-research/releases/download/v0.1.0/omni-research-v0.1.0-new-project.zip) and extract it into a **new, empty folder**. Keep `.agents/` and `.codex/` at that folder's root.
-2. Open a terminal in the extracted folder and run:
+```sh
+codex plugin marketplace add Q07K/omni-research --ref v0.2.0
+codex plugin add omni-research@omni-research-marketplace
+```
 
-   ```sh
-   git init
-   codex --search
-   ```
+Open a new Codex chat with web search enabled. In the CLI, start it with `codex --search`. Select the Omni Research skill or begin a prompt with `$omni-research`.
 
-3. When Codex asks about trusting the folder, approve the new pilot project, then exit that first session. Install the plugin and start a new session:
+In the Codex app, select **Add plugin marketplace**, enter `Q07K/omni-research` as the source and `v0.2.0` as the Git ref, then install **Omni Research** from that marketplace. [Adding a marketplace in Codex](https://github.com/openai/community-plugins#add-it-to-codex)
 
-   ```sh
-   node scripts/install-pilot.mjs
-   codex --search
-   ```
-
-4. Select the Omni Research skill or begin a prompt with `$omni-research`.
-
-The installer caches the plugin locally and switches its user-level setting to disabled. The included `.codex/config.toml` enables it inside the pilot. Other projects would need their own explicit opt-in. See the [Codex packaging guide](https://developers.openai.com/plugins/build/plugins#enable-or-disable-a-plugin-for-a-repo) for project settings.
+Installation enables the plugin in your local Codex user settings. To use it only in a particular project, disable it in your user settings and enable it in that trusted project's `.codex/config.toml` using `[plugins."omni-research@omni-research-marketplace"]` with `enabled = true`. [Project settings](https://developers.openai.com/plugins/build/plugins#enable-or-disable-a-plugin-for-a-repo)
 
 ## What you get
 
 | File | Use |
 | --- | --- |
 | `report.md` | Read the findings, cited sources, timeline, conflicting evidence, open leads, and why the pass ended. |
-| `research.json` | Continue in a fresh session. It stores the question, source IDs, findings, events, open leads, `plugin_version` (`0.1.0`), and `schema_version` (`1`). |
+| `research.json` | Continue in a fresh session. It stores the question, source IDs, findings, events, open leads, and the plugin and schema versions. |
+
+Version `v0.2.0` tracks which source surfaced each new lead, selects the next lead, and saves each round's searches, findings, and decision in a checkpoint directory. Give Codex that directory to resume an interrupted run, or give it a completed `research.json` to start a follow-up. New results use schema 2, and schema 1 results from `v0.1.0` can still be continued. [Exploration and checkpoints](plugins/omni-research/skills/omni-research/references/research-frontier.md)
 
 The JSON can drive a timeline or an evidence diagram. This diagram shows a subset of the actual pilot result ([report](examples/si-kilogram/report.md) · [JSON](examples/si-kilogram/research.json)). The first session inspected four sources. The follow-up session read the saved investigation, added two sources, and cited an existing source alongside a new one.
 
@@ -61,10 +57,12 @@ flowchart TD
 
 ## Status and feedback
 
-`v0.1.0` was verified in Codex with a live public-web investigation and a fresh-session continuation. The pilot is intended for 1–2 weeks of real use before reviewing a `v1.0.0` release. Please include the version, prompt, relevant output excerpt, and steps when [reporting an issue](https://github.com/Q07K/omni-research/issues/new).
+After 1–2 weeks of pilot use, review stability and compare evidence coverage with plain Codex under matched budgets before deciding on `v1.0.0`. [Evaluation cases](tests/CASE_MATRIX.md)
 
-See the [contribution guide](CONTRIBUTING.md) for the `dev` and `main` workflow. To run the local tests:
+Include the version, prompt, relevant output excerpt, and steps when reporting a problem. [Report an issue](https://github.com/Q07K/omni-research/issues/new)
+
+Run the local tests from the project root. [Contribution guide](CONTRIBUTING.md)
 
 ```sh
-node --test tests/research-bundle.test.mjs
+node --test
 ```
