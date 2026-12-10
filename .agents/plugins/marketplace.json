@@ -1,0 +1,20 @@
+{
+  "name": "omni-research-marketplace",
+  "interface": {
+    "displayName": "Omni Research"
+  },
+  "plugins": [
+    {
+      "name": "omni-research",
+      "source": {
+        "source": "local",
+        "path": "./plugins/omni-research"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}
