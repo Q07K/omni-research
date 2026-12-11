@@ -4,22 +4,22 @@
 
 [English](README.md)
 
-**공개 버전 `v0.3.0`**
+**공개 버전 `v0.4.0`**
 
 Omni Research는 공개 웹 자료에서 단서를 따라가는 독립형 Codex 플러그인입니다. 무엇을 발견했는지, 어떤 출처가 뒷받침하는지, 시간이 지나며 무엇이 바뀌었는지, 다음에 어떤 질문을 확인할지 기록합니다. 새 Codex 세션에서도 저장한 결과를 이어 쓸 수 있습니다.
 
 ## GitHub 마켓플레이스에서 설치
 
-Git, Codex CLI, Node.js 18 이상이 필요합니다. 아래 명령은 `v0.3.0`을 설치합니다.
+Git, Codex CLI, Node.js 18 이상이 필요합니다. 아래 명령은 `v0.4.0`을 설치합니다.
 
 ```sh
-codex plugin marketplace add Q07K/omni-research --ref v0.3.0
+codex plugin marketplace add Q07K/omni-research --ref v0.4.0
 codex plugin add omni-research@omni-research-marketplace
 ```
 
 웹 검색을 켠 새 Codex 채팅을 시작합니다. CLI에서는 `codex --search`를 실행합니다. Omni Research 스킬을 선택하거나 프롬프트를 `$omni-research`로 시작하세요.
 
-Codex 앱에서는 **Add plugin marketplace**를 선택해 소스에 `Q07K/omni-research`, Git ref에 `v0.3.0`을 입력합니다. 추가한 마켓플레이스에서 **Omni Research**를 설치하세요. [Codex에서 마켓플레이스를 추가하는 방법](https://github.com/openai/community-plugins#add-it-to-codex)
+Codex 앱에서는 **Add plugin marketplace**를 선택해 소스에 `Q07K/omni-research`, Git ref에 `v0.4.0`을 입력합니다. 추가한 마켓플레이스에서 **Omni Research**를 설치하세요. [Codex에서 마켓플레이스를 추가하는 방법](https://github.com/openai/community-plugins#add-it-to-codex)
 
 설치하면 사용자 범위에서 플러그인이 켜집니다. 특정 프로젝트에서만 사용하려면 사용자 설정에서 끄고, 신뢰한 프로젝트의 `.codex/config.toml`에서 `[plugins."omni-research@omni-research-marketplace"]` 아래에 `enabled = true`를 설정합니다. [프로젝트별 설정](https://developers.openai.com/plugins/build/plugins#enable-or-disable-a-plugin-for-a-repo)
 
@@ -34,7 +34,9 @@ Codex 앱에서는 **Add plugin marketplace**를 선택해 소스에 `Q07K/omni-
 
 `v0.3.0`은 아직 확인하지 않은 단서에 조사 기회를 주고, 단서를 해결한 근거를 연결합니다. `Audit`은 이전 조사에서 빠진 출처와 반대 근거를 찾습니다. `Update`는 새로 발행된 자료, 뒤늦게 찾은 자료, 이전과 달라진 본문을 비교해 영향을 받은 결론을 기록합니다. 두 기능 모두 `review.json`을 남깁니다. [조사 검토와 비교](plugins/omni-research/skills/omni-research/references/research-workflows.md)
 
-Crossref·Wayback 조회, 독립 갈래의 검색 일괄 처리, 여러 조사에서 가져온 근거와 관계 내보내기도 지원합니다. 예약된 Codex 작업에서 정기 업데이트를 실행할 수 있습니다. 새 기능의 기록은 형식 4로 저장하며 형식 1~3도 이어갈 수 있습니다. [사용법](plugins/omni-research/skills/omni-research/references/research-workflows.md)
+`v0.4.0`은 학술 인용, 웹 검색·본문 수집, 공개 커뮤니티 검색 경로를 늘리고 독립적인 조사 갈래를 최대 8개까지 묶어 처리합니다. 주제로 지난 조사를 찾고, 여러 조사에 걸쳐 인물·조직·기술과 시점별 관계를 원문까지 따라갈 수 있습니다. 타임라인·상충 근거·남은 질문은 별도 보고서로도 저장합니다. [검색과 근거 추적](plugins/omni-research/skills/omni-research/references/research-workflows.md)
+
+시간이 되면 새 자료를 조사하는 모니터를 직접 실행하거나 예약 작업에서 호출할 수 있습니다. 중단된 모니터는 마지막 체크포인트에서 이어가며, 확인하지 못한 기간은 다음 비교에 포함합니다. 확장 데이터는 형식 5로 저장하며 형식 1~4도 읽을 수 있습니다. [모니터링과 저장본 사용법](plugins/omni-research/skills/omni-research/references/research-workflows.md)
 
 JSON의 사건 날짜와 출처 ID를 사용하면 타임라인이나 근거 연결을 그릴 수 있습니다. 아래 그림은 실제 테스트 결과의 일부입니다. 첫 세션에서 공개 출처 4개를 확인했고, 새 세션에서 저장본을 읽어 출처 2개를 추가했습니다. 후속 발견에는 기존 출처와 새 출처를 함께 인용했습니다. [예시 보고서](examples/si-kilogram/report.md) · [예시 JSON](examples/si-kilogram/research.json)
 

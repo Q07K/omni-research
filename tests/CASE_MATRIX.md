@@ -21,6 +21,10 @@
 | Reuse and export | Select findings from investigations using different local IDs and export the results with an Update | One canonical source node, valid remapped citations, retained provenance, and evidence-linked relationships | `research-workflows.test.mjs` |
 | Discover alternative sources | Look up publication metadata or a dated archive with a provider response and a failed request | Return inspectable candidates and record provider unavailability separately. Verify live providers separately | `research-workflows.test.mjs` |
 | Schedule follow-up planning | Load a watch configuration before and after its due date, then retry on a later day | A completed linked update becomes the next baseline. An unfinished checkpoint is retained until its update completes | `research-workflows.test.mjs` |
+| Expand source access | Plan scoped community queries and exercise forward or backward citations, alternate search and full-text provider contracts | Each lookup uses its fixed provider endpoint. Missing keys leave the built-in web search route available | `research-workflows.test.mjs` |
+| Expand parallel exploration | Reserve four dimensions and exhaust their shared round limit | The reserved budgets sum to the remaining budget, and a schema 5 bundle replays all rounds | `research-workflows.test.mjs` |
+| Track cross-investigation relationships | Save a cited entity graph, trace a topic and select export sections | Dated relations reach original sources, selected entity links survive import, and separate report views are saved | `research-workflows.test.mjs` |
+| Execute recurring investigations | Run a due review, interrupt its agent, retry after midnight and check the next due date | A retry uses the saved round and date, writes a review, and retains overlapping coverage for unfinished dimensions | `research-workflows.test.mjs` |
 
 ## Research quality
 

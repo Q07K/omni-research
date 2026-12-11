@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "omni-research",
-  "version": "0.3.0",
-  "description": "Research and audit public evidence, compare changes since a saved investigation, and reuse evidence across investigations.",
+  "version": "0.4.0",
+  "description": "Search public sources, audit and track changes, trace evidence across investigations, and run recurring research monitors.",
   "extensions": {
     "com.openai": {
       "interface": {

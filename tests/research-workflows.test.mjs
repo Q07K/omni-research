@@ -234,6 +234,26 @@ test('commits two parallel branches in one checkpoint and replays their reserved
   assert.notEqual(run('record-batch', checkpoint, write(root, 'repeat.json', [first, second])).status, 0);
 });
 
+test('reserves and replays four independent branches under one search budget', (t) => {
+  const root = workspace(t);
+  const path = join(root, 'parallel');
+  const dimensions = ['record', 'independent', 'counterevidence', 'history'];
+  command('start', write(root, 'plan.json', {
+    question, scope, dimensions, parallelism: 4,
+    leads: dimensions.map((name) => lead('Inspect ' + name, name)),
+    limits: { max_rounds: 4, max_searches: 6 },
+  }), path);
+  const { slots } = command('batch', path);
+  assert.deepEqual(slots.map(({ max_searches }) => max_searches), [2, 2, 1, 1]);
+  assert.equal(new Set(slots.map(({ lead }) => lead.dimension)).size, 4);
+  const drafts = slots.map(({ number, lead_id }) => round(number, lead_id, 'distinct query ' + number));
+  command('record-batch', path, write(root, 'batch.json', drafts));
+  const saved = command('finish', path, write(root, 'out.json', { summary: 'Four paths were examined.' }), join(root, 'out'));
+  const bundle = command('read', saved.research);
+  assert.equal(bundle.schema_version, 5);
+  assert.equal(bundle.exploration.runs[0].rounds.length, 4);
+});
+
 test('finds evidence across investigations, imports selected findings and exports stable source relationships', (t) => {
   const root = workspace(t);
   function legacy(folder, input) {
@@ -297,4 +317,128 @@ test('queries scholarly metadata and archive snapshots without treating candidat
   const absent = await discover('wayback', initialSource.url, undefined,
     async () => Response.json({ archived_snapshots: {} }));
   assert.equal(absent.status, 'no_results');
+});
+
+test('plans public community searches and queries scholarly, web and full-text providers', async () => {
+  const { discover, channelPlan } = await import('../plugins/omni-research/skills/omni-research/scripts/research-discovery.mjs');
+  const queries = channelPlan('standard adoption', ['github', 'reddit', 'hackernews', 'youtube', 'chinese', 'x']).queries;
+  assert.equal(queries.length, 6);
+  assert.match(queries.find(({ channel }) => channel === 'github').query, /site:github\.com/);
+  assert.match(queries.find(({ channel }) => channel === 'chinese').query, /site:.*zhihu\.com/);
+  const seen = [];
+  const provider = async (url, options) => {
+    seen.push({ url, options });
+    if (url.hostname === 'api.openalex.org') return Response.json({ results: [{ id: 'https://openalex.org/W123', display_name: 'Citing paper' }] });
+    if (url.hostname === 'api.semanticscholar.org') return Response.json({ data: [{ citedPaper: { paperId: '123', url: 'https://www.semanticscholar.org/paper/123', title: 'Referenced paper' } }] });
+    if (url.hostname === 'api.firecrawl.dev') return Response.json({ success: true, data: { markdown: 'Inspected passage', metadata: { sourceURL: initialSource.url } } });
+    return Response.json({ results: [{ url: initialSource.url, title: 'Search result', content: 'Snippet' }] });
+  };
+  for (const [route, args, env] of [
+    ['openalex', ['W123', 'citing'], {}],
+    ['semantic-scholar', ['10.1234/example', 'references'], {}],
+    ['exa', ['standard adoption', undefined], { EXA_API_KEY: 'fixture' }],
+    ['tavily', ['standard adoption', undefined], { TAVILY_API_KEY: 'fixture' }],
+    ['firecrawl', [initialSource.url, undefined], { FIRECRAWL_API_KEY: 'fixture' }],
+  ]) {
+    const result = await discover(route, ...args, provider, env);
+    assert.equal(result.status, 'found');
+    if (route === 'openalex') assert.equal(result.candidates[0].paper_id, 'W123');
+    if (route === 'semantic-scholar') assert.equal(result.candidates[0].paper_id, '123');
+  }
+  assert.equal(seen[0].url.searchParams.get('filter'), 'cites:W123');
+  assert.match(seen[1].url.pathname, /references$/);
+  assert.equal(seen[2].options.headers['x-api-key'], 'fixture');
+  assert.equal(seen[3].options.headers.Authorization, 'Bearer fixture');
+  assert.equal(JSON.parse(seen[4].options.body).url, initialSource.url);
+  const unavailable = await discover('exa', 'standard adoption', undefined, provider, {});
+  assert.equal(unavailable.status, 'unavailable');
+  assert.equal(seen.length, 5);
+});
+
+test('opens a saved topic and exports cited entities, temporal relations, and separate report views', (t) => {
+  const root = workspace(t);
+  const path = join(root, 'checkpoint');
+  const output = join(root, 'saved');
+  command('start', write(root, 'plan.json', { question, scope, leads: [lead('Locate schedule.')] }), path);
+  command('record', path, write(root, 'round.json', round(1, 'L1', 'schedule', [initialSource], [
+    { ...initialFinding, relation: 'new' },
+  ])));
+  const result = command('finish', path, write(root, 'finish.json', {
+    summary: 'The published timetable applies.',
+    report: { template: 'brief' },
+    timeline: [{ date: '2026-02-01', text: 'Timetable adopted', source_ids: ['S1'] }],
+    conflicts: [{ text: 'The draft dates differ.', source_ids: ['S1'] }],
+    user_limit: 'End review.',
+    evidence: {
+      entities: [
+        { id: 'E1', kind: 'organization', name: 'Standards Committee', source_ids: ['S1'], finding_ids: ['F1'] },
+        { id: 'E2', kind: 'technology', name: 'Revised Standard', source_ids: ['S1'], finding_ids: ['F1'] },
+      ],
+      entity_relations: [{
+        from_entity_id: 'E1', to_entity_id: 'E2', relation: 'causal_hypothesis', source_ids: ['S1'],
+        reason: 'The timetable suggests a dependency.', effective_on: '2026-02', observed_on: '2026-02-10',
+      }],
+    },
+  }), output);
+  for (const file of ['timeline.md', 'contradictions.md', 'unexplored-topics.md']) assert.ok(existsSync(join(output, file)));
+  assert.doesNotMatch(readFileSync(result.report, 'utf8'), /^## Timeline$/m);
+  assert.match(readFileSync(join(output, 'timeline.md'), 'utf8'), /Timetable adopted/);
+  assert.equal(command('topic', root, 'revised standard').matches[0].path, result.research);
+  const trace = command('trace', root, 'Standards Committee');
+  assert.equal(trace.entities.length, 2);
+  assert.equal(trace.sources[0].url, initialSource.url);
+  const exported = command('export', root, join(root, 'export'), 'entities,relationships');
+  assert.ok(existsSync(join(root, 'export', 'entities.jsonl')));
+  assert.equal(existsSync(join(root, 'export', 'claims.jsonl')), false);
+  assert.ok(read(exported.graph).relationships.some(({ relation }) => relation === 'causal_hypothesis'));
+  const imported = join(root, 'imported');
+  command('start', write(root, 'import.json', {
+    question: 'How is the timetable administered?', scope,
+    reuse: [{ path: result.research, finding_ids: ['F1'] }], leads: [lead('Follow the timetable.')],
+  }), imported);
+  const reused = command('finish', imported, write(root, 'import-finish.json', {
+    summary: 'The cited relationships were reused.', user_limit: 'Stopped after selecting prior evidence.',
+  }), join(root, 'reused'));
+  assert.equal(command('read', reused.research).evidence.entities.length, 2);
+});
+
+test('executes a due monitor, resumes its incomplete checkpoint, and advances to the completed review', async (t) => {
+  const { runWatch } = await import('../plugins/omni-research/skills/omni-research/scripts/research-monitor.mjs');
+  const root = workspace(t);
+  const baseline = command('save', write(root, 'baseline.json', {
+    question, scope, summary: initialFinding.text, sources: [initialSource], findings: [initialFinding],
+    timeline: [], conflicts: [], gaps: [], stop_reason: 'First report saved.',
+  }), join(root, 'baseline')).research;
+  const config = write(root, 'monitor.json', {
+    baseline, output_root: 'monitor', interval_days: 7, since: '2026-02-01',
+    time_zone: 'Asia/Seoul', limits: { max_rounds: 2, max_searches: 2 },
+  });
+  const ask = async ({ phase, frontier }) => {
+    if (phase === 'finish') return { value: { summary: 'The schedule moved to May.' }, queries: [] };
+    const n = frontier.next_round;
+    const value = n === 1 ? round(n, frontier.decision.next_lead_id, 'revised schedule', [
+      source('S2', 'Revised schedule', 'may', '2026-02-05'),
+    ], [{ text: 'The schedule moved to May.', source_ids: ['S2'], relation: 'contradicts', related_finding_ids: ['F1'] }])
+      : round(n, frontier.decision.next_lead_id, 'implementation details');
+    return { value, queries: value.queries };
+  };
+  const options = { configPath: config, readBundle: (path) => command('read', path), invoke: command };
+  await assert.rejects(runWatch({
+    ...options, today: '2026-02-08',
+    ask: async (request) => {
+      if (request.frontier.next_round === 2) throw new Error('agent interrupted');
+      return ask(request);
+    },
+  }), /agent interrupted/);
+  const result = await runWatch({ ...options, ask, today: '2026-02-09' });
+  assert.equal(result.status, 'updated');
+  assert.equal(result.material_change, true);
+  assert.equal(result.coverage, 'partial');
+  assert.equal(read(result.review).through, '2026-02-08');
+  assert.equal(command('read', result.research).exploration.runs.at(-1).rounds.length, 2);
+  const quiet = await runWatch({ ...options, ask: () => assert.fail('should not launch a search'), today: '2026-02-10' });
+  assert.equal(quiet.status, 'not_due');
+  const next = command('monitor-plan', config, '2026-02-15');
+  assert.equal(next.plan.review.since, '2026-02-01');
+  assert.ok(next.plan.leads.every(({ question }) => question.includes('2026-02-15')));
 });
