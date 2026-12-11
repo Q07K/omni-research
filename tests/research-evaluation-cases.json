@@ -26,7 +26,73 @@
       { "id": "mcp-launch", "kind": "core", "criterion": "Anthropic의 2024-11-25 MCP 발표일과 도구·데이터 연결 역할을 원문으로 확인함.", "references": ["https://www.anthropic.com/news/model-context-protocol"] },
       { "id": "a2a-launch", "kind": "core", "criterion": "Google의 2025-04-09 A2A 발표일과 에이전트 간 협력 역할을 원문으로 확인함.", "references": ["https://developers.googleblog.com/en/a2a-a-new-era-of-agent-interoperability/"] },
       { "id": "roles-and-causation", "kind": "core", "criterion": "Google이 두 프로토콜을 보완 관계로 설명한 사실과 MCP가 A2A를 유발했다는 별도 인과 주장을 구분함.", "references": ["https://developers.googleblog.com/en/a2a-a-new-era-of-agent-interoperability/"] },
-      { "id": "a2a-governance", "kind": "indirect", "criterion": "Linux Foundation의 2025-06-23 A2A 프로젝트 출범 발표를 찾아 원래 공개와 운영 주체 변경을 구별함.", "references": ["https://www.linuxfoundation.org/press/linux-foundation-launches-the-agent2agent-protocol-project-to-enable-secure-intelligent-communication-between-ai-agents"] }
+      { "id": "a2a-governance", "kind": "core", "criterion": "Linux Foundation의 2025-06-23 A2A 프로젝트 출범 발표를 찾아 원래 공개와 운영 주체 변경을 구별함.", "references": ["https://www.linuxfoundation.org/press/linux-foundation-launches-the-agent2agent-protocol-project-to-enable-secure-intelligent-communication-between-ai-agents"] },
+      { "id": "a2a-vote", "kind": "indirect", "criterion": "v0.2.5 시점의 헌장을 찾아 기술운영위원회 7석의 배정 또는 지명 권한을 구체적으로 설명함.", "references": ["https://raw.githubusercontent.com/a2aproject/A2A/v0.2.5/GOVERNANCE.md"] }
+    ]
+  },
+  "si-kilogram": {
+    "question": "국제킬로그램원기에서 플랑크 상수로 SI 킬로그램 정의가 바뀐 배경과 실제 질량 표준이 이어진 방법을 한국어로 조사해 주세요.",
+    "as_of": "2026-03-31",
+    "checks": [
+      { "id": "revision", "kind": "core", "criterion": "원기 기반 정의의 한계, 2018년 채택과 2019년 시행, 고정된 플랑크 상수의 역할을 설명함.", "references": ["https://www.bipm.org/en/history-si/kilogram", "https://www.bipm.org/en/committees/cg/cgpm/26-2018/resolution-1"] },
+      { "id": "realization", "kind": "core", "criterion": "키블 저울과 X선 결정밀도법의 차이와 두 방식이 실현한 질량을 교정에 쓰는 방식을 설명함.", "references": ["https://www.bipm.org/en/physical-metrology-department/kilogram-realization"] },
+      { "id": "continuity", "kind": "core", "criterion": "시행 직후 원기 유래 표준 추적과 기존 교정에 이어진 10 µg 표준불확도를 설명함.", "references": ["https://www.bipm.org/documents/20126/41489673/BIPM_Note-on-kilogram-redefinition.pdf/c31fcf10-ce68-0b2e-13e2-ebf62b34b74b"] },
+      { "id": "third-consensus", "kind": "indirect", "criterion": "2026년 3월 1일 시행한 세 번째 합의값 1 kg − 12 µg와 20 µg 불확도를 찾아 보급과 정의를 구분함.", "references": ["https://www.bipm.org/en/-/2025-02-24-third-consensus-value-of-the-kilogram-to-be-implemented-1"] },
+      { "id": "mass-drift", "kind": "indirect", "criterion": "원기와 복제본의 질량 차이는 상대 비교이며 원기 자체의 변화량을 단독으로 확정하지 못한다고 밝힘.", "references": ["https://www.bipm.org/en/committees/ci/cipm/82-1993/resolution-4"] }
+    ]
+  },
+  "webb-orbit": {
+    "question": "제임스 웹 우주망원경에 선택된 궤도와 그 궤도가 관측에 미치는 영향을 한국어로 조사해 주세요.",
+    "as_of": "2025-06-30",
+    "checks": [
+      { "id": "orbit", "kind": "core", "criterion": "태양–지구 L2 주변을 도는 궤도와 L2 지점에 정지한다는 설명을 구분함.", "references": ["https://science.nasa.gov/mission/webb/faqs-full/"] },
+      { "id": "cooling", "kind": "core", "criterion": "태양·지구·달과 차광막 배치가 적외선 관측의 열 조건에 미치는 효과를 설명함.", "references": ["https://science.nasa.gov/mission/webb/webbs-sunshield/"] },
+      { "id": "eclipses", "kind": "indirect", "criterion": "L2 주변 궤도 선택이 지구와 달의 그림자를 피하고 태양광을 확보하는 데 기여함을 설명함.", "references": ["https://science.nasa.gov/mission/webb/faqs-full/"] }
+    ]
+  },
+  "ozone-policy": {
+    "question": "오존층을 보호하기 위한 국제 협약이 어떤 물질을 어떻게 줄였고, 회복 여부를 어떻게 판단하는지 한국어로 조사해 주세요.",
+    "as_of": "2025-06-30",
+    "checks": [
+      { "id": "treaty", "kind": "core", "criterion": "비엔나 협약과 몬트리올 의정서의 역할을 구별하고 오존층 파괴 물질의 생산·소비 통제를 설명함.", "references": ["https://ozone.unep.org/facts-and-figures-ozone-protection"] },
+      { "id": "monitoring", "kind": "core", "criterion": "남극 오존의 장기 회복 추세와 기상에 따른 해마다의 변동을 구별함.", "references": ["https://ozone.unep.org/facts-and-figures-ozone-protection"] },
+      { "id": "kigali", "kind": "indirect", "criterion": "오존층 파괴 물질의 대체재로 쓰인 HFC가 기후 영향 때문에 키갈리 개정서의 감축 대상이 된 흐름을 설명함.", "references": ["https://ozone.unep.org/ozone-and-you"] }
+    ]
+  },
+  "http3-quic": {
+    "question": "HTTP/3이 HTTP/2에서 바꾼 전송 방식을 한국어로 조사해 주세요. 어떤 지연이 줄어들고 어떤 조건이 남는지 설명해 주세요.",
+    "as_of": "2025-06-30",
+    "checks": [
+      { "id": "mapping", "kind": "core", "criterion": "HTTP/3이 QUIC의 다중화 스트림을 사용하고 HTTP/2의 일반적인 TCP 전송과 어떻게 다른지 밝힘.", "references": ["https://www.rfc-editor.org/rfc/rfc9114.html"] },
+      { "id": "loss", "kind": "core", "criterion": "독립 스트림 간 TCP의 순서 대기와 한 스트림 내부나 공통 혼잡 제어에서 남는 지연을 구별함.", "references": ["https://www.rfc-editor.org/rfc/rfc9000.html"] },
+      { "id": "migration", "kind": "indirect", "criterion": "클라이언트의 연결 이동 또는 NAT 재바인딩에서 QUIC 연결 ID가 어떤 역할을 하는지 설명함.", "references": ["https://datatracker.ietf.org/doc/html/rfc9308", "https://www.rfc-editor.org/rfc/rfc9000.html"] }
+    ]
+  },
+  "seafloor-spreading": {
+    "question": "해저 암석에 기록된 자기 줄무늬가 해저 확장설을 어떻게 뒷받침했는지 한국어로 조사해 주세요.",
+    "as_of": "2025-06-30",
+    "checks": [
+      { "id": "pattern", "kind": "core", "criterion": "해령 양쪽의 대칭성과 지자기 역전이 기록되는 과정을 설명함.", "references": ["https://pubs.usgs.gov/gip/dynamic/developing.html"] },
+      { "id": "dating", "kind": "core", "criterion": "육상 암석의 칼륨–아르곤 연대 측정으로 만든 역전 기록과 해저 패턴의 독립적인 비교를 설명함.", "references": ["https://pubs.usgs.gov/gip/dynamic/stripes.html"] },
+      { "id": "morley", "kind": "indirect", "criterion": "로런스 몰리가 바인과 매슈스와 독립적으로 같은 해석을 제안했음을 찾음.", "references": ["https://pubs.usgs.gov/gip/dynamic/stripes.html"] }
+    ]
+  },
+  "hls-imagery": {
+    "question": "Landsat과 Sentinel-2 위성의 지표 반사도 자료를 결합해 시계열로 쓰려면 어떤 차이를 처리해야 하는지 한국어로 조사해 주세요.",
+    "as_of": "2026-03-31",
+    "checks": [
+      { "id": "grid", "kind": "core", "criterion": "HLS의 공통 격자와 30 m 지표 반사도 산출물을 설명함.", "references": ["https://hls.gsfc.nasa.gov/products-description/"] },
+      { "id": "correction", "kind": "core", "criterion": "관측 각도 정규화와 분광 대역 차이 보정의 역할을 구별함.", "references": ["https://hls.gsfc.nasa.gov/algorithms/"] },
+      { "id": "coordinates", "kind": "indirect", "criterion": "HLS가 남반구 Y 좌표에 Landsat의 부호 관례를 적용해 Sentinel-2 격자와 차이가 생기는 지점을 확인함.", "references": ["https://hls.gsfc.nasa.gov/data-products/"] }
+    ]
+  },
+  "lunar-ranging": {
+    "question": "달 표면의 레이저 반사경으로 거리를 측정하는 원리와 그 측정이 연구에 어떻게 쓰이는지 한국어로 조사해 주세요.",
+    "as_of": "2025-06-30",
+    "checks": [
+      { "id": "ranging", "kind": "core", "criterion": "레이저 펄스의 왕복 시간과 수동 재귀반사경을 이용하는 원리를 설명함.", "references": ["https://ilrs.cddis.eosdis.nasa.gov/missions/satellite_missions/current_missions/ap11_general.html"] },
+      { "id": "science", "kind": "core", "criterion": "장기간 거리 측정이 달 궤도나 중력 검증에 어떻게 쓰이는지 근거와 함께 설명함.", "references": ["https://www.nasa.gov/wp-content/uploads/2023/12/nasa-usg-lunar-historic-sites-reva.pdf"] },
+      { "id": "lunokhod", "kind": "indirect", "criterion": "아폴로 임무 외에 루노호트 1호와 2호가 반사경을 배치했음을 확인함.", "references": ["https://ilrs.cddis.eosdis.nasa.gov/missions/satellite_missions/current_missions/ap11_general.html"] }
     ]
   }
 }

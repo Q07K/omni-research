@@ -188,6 +188,123 @@ function jsonResult(...args) {
   return JSON.parse(result.stdout);
 }
 
+test('requires explicit resolution evidence and gives paraphrases zero gain', (t) => {
+  const root = workspace(t);
+  const checkpoint = join(root, 'checkpoint');
+  const record = (name, draft) => run('record', checkpoint, writeDraft(root, name, draft));
+  jsonResult('start', writeDraft(root, 'plan.json', plan), checkpoint);
+  const unlinked = record('unlinked.json', { ...firstRound, resolution: undefined });
+  assert.notEqual(unlinked.status, 0);
+  assert.match(unlinked.stderr, /resolution/i);
+  const accepted = record('accepted.json', {
+    ...firstRound,
+    findings: original.findings.map((finding) => ({ ...finding, relation: 'new' })),
+    resolution: { finding_ids: ['F1'], assessment: 'answered', reason: 'The draft names its author.' },
+  });
+  assert.equal(accepted.status, 0, accepted.stderr);
+  const duplicate = record('duplicate.json', {
+    number: 2, lead_id: 'L3', queries: [], visited_source_ids: ['S1'], sources: [], leads: [],
+    findings: [{ text: 'The draft was released by the committee.', source_ids: ['S1'], relation: 'duplicate', related_finding_ids: ['F1'] }],
+    outcome: 'pending', reason: 'The reworded observation does not identify the vote.',
+  });
+  assert.equal(duplicate.status, 0, duplicate.stderr);
+  assert.equal(JSON.parse(duplicate.stdout).usage.gain.claim_novelty, 1);
+  assert.equal(JSON.parse(duplicate.stdout).usage.low_gain_streak, 1);
+});
+
+test('reserves the fourth round for an unvisited normal lead while high leads are pending', (t) => {
+  const root = workspace(t);
+  const checkpoint = join(root, 'checkpoint');
+  let status = jsonResult('start', writeDraft(root, 'plan.json', plan), checkpoint);
+  for (let number = 1; number < 4; number++) {
+    assert.equal(status.decision.next_lead_id, 'L2');
+    status = jsonResult('record', checkpoint, writeDraft(root, `round-${number}.json`, {
+      number, lead_id: 'L2', queries: [`query ${number}`], visited_source_ids: [], sources: [], findings: [], leads: [],
+      outcome: 'pending', reason: 'An alternative route remains.',
+    }));
+  }
+  assert.equal(status.decision.next_lead_id, 'L1');
+});
+
+test('tracks claim relationships, independent evidence and converging lead paths across snapshot recovery', (t) => {
+  const root = workspace(t);
+  const checkpoint = join(root, 'checkpoint');
+  const requested = {
+    ...plan, budget: 'deep', dimensions: ['Alternatives', 'Origin', 'Unvisited'],
+    leads: [{ ...plan.leads[0], dimension: 'Alternatives' }, { ...plan.leads[1], dimension: 'Origin' }],
+  };
+  const start = jsonResult('start', writeDraft(root, 'plan.json', requested), checkpoint);
+  assert.deepEqual(start.limits, { max_rounds: 20, max_searches: 50, max_depth: 5, low_gain_rounds: 3 });
+  jsonResult('record', checkpoint, writeDraft(root, 'first.json', {
+    ...firstRound, leads: [{ ...firstRound.leads[0], priority: 'normal' }],
+  }));
+  const next = {
+    number: 2, lead_id: 'L1', queries: ['different route'], visited_source_ids: ['S2', 'S3'],
+    sources: [
+      { ...original.sources[0], id: 'S2', url: 'https://example.net/copy', origin_url: original.sources[0].url },
+      { ...original.sources[0], id: 'S3', url: 'https://example.net/minutes', origin_url: 'https://example.net/minutes' },
+    ],
+    findings: [
+      { text: 'A copy of the first draft.', source_ids: ['S2'], relation: 'corroborates', related_finding_ids: ['F1'] },
+      { text: 'The independently kept minutes also credit the group.', source_ids: ['S3'], relation: 'corroborates', related_finding_ids: ['F1'] },
+      { text: 'The minutes give a later publication date than the draft cover.', source_ids: ['S3'], relation: 'contradicts', related_finding_ids: ['F1'] },
+      { text: 'The variance concerns publication, with adoption occurring later.', source_ids: ['S3'], relation: 'refines', related_finding_ids: ['F1', 'F3'] },
+      { text: 'The original release is a separate event from the committee vote.', source_ids: ['S3'], relation: 'relates', related_finding_ids: ['F1', 'F4'] },
+    ],
+    leads: [{ ...firstRound.leads[0], discovered_from: ['S3'] }],
+    outcome: 'resolved', reason: 'Minutes distinguish the two events.',
+    resolution: { finding_ids: ['F5'], assessment: 'answered', reason: 'The minutes establish the change in status.' },
+  };
+  const bad = run('record', checkpoint, writeDraft(root, 'uninspected.json', {
+    ...next, resolution: { ...next.resolution, finding_ids: ['F1'] },
+  }));
+  assert.match(bad.stderr, /requires a source inspected/);
+  writeFileSync(join(checkpoint, 'latest.json'), '{}');
+  const recorded = jsonResult('record', checkpoint, writeDraft(root, 'good.json', next));
+  assert.deepEqual(recorded.usage.gain, {
+    claim_novelty: 1, evidence_gain: 1, contradiction_gain: 1, relationship_gain: 1,
+    uncertainty_reduction: 1, lead_resolution: 1,
+  });
+  assert.equal(recorded.changes.findings.length, 4);
+  assert.equal(recorded.usage.low_gain_streak, 0);
+  assert.equal(recorded.current_lead.id, 'L3');
+  assert.deepEqual(recorded.current_lead.discoveries.map(({ parent_lead_id }) => parent_lead_id), ['L2', 'L1']);
+  assert.deepEqual(recorded.current_lead.discovered_from, ['S1', 'S3']);
+  assert.deepEqual(recorded.dimensions.map(({ attempted }) => attempted), [true, true, false]);
+  assert.equal(recorded.findings, undefined);
+  assert.deepEqual(recorded, jsonResult('frontier', checkpoint));
+  const earlier = join(checkpoint, 'round-1', 'entry.json');
+  const originalEntry = readFileSync(earlier, 'utf8');
+  const altered = JSON.parse(originalEntry);
+  altered.gain.claim_novelty++;
+  writeFileSync(earlier, JSON.stringify(altered));
+  const draft = writeDraft(root, 'synthesis.json', { summary: original.summary, user_limit: 'Time reached.' });
+  assert.match(run('finish', checkpoint, draft, join(root, 'rejected')).stderr, /does not match.*history/);
+  assert.equal(existsSync(join(root, 'rejected')), false);
+  writeFileSync(earlier, originalEntry);
+  const saved = jsonResult('finish', checkpoint, draft, join(root, 'result'));
+  assert.equal(jsonResult('read', saved.research).exploration.runs[0].usage.gain.evidence_gain, 1);
+});
+
+test('continues the public schema 2 example without reinterpreting its historical decisions', (t) => {
+  const root = workspace(t);
+  const file = fileURLToPath(new URL('../examples/si-kilogram-frontier/research.json', import.meta.url));
+  const originalContent = readFileSync(file, 'utf8');
+  const saved = jsonResult('read', file);
+  assert.equal(saved.schema_version, 2);
+  assert.equal(saved.exploration.runs[0].decision.stop_kind, 'round_budget');
+  const checkpoint = join(root, 'continued');
+  const status = jsonResult('start', writeDraft(root, 'plan.json', {}), checkpoint, file);
+  assert.match(status.current_lead.question, /국가측정표준기관/);
+  const draft = writeDraft(root, 'synthesis.json', { summary: 'Follow-up preserved.', user_limit: 'Time reached.' });
+  const continued = jsonResult('finish', checkpoint, draft, join(root, 'result'));
+  const updated = jsonResult('read', continued.research);
+  assert.equal(updated.schema_version, 3);
+  assert.deepEqual(updated.exploration.runs[0], saved.exploration.runs[0]);
+  assert.equal(updated.exploration.runs[1].parent_run_id, saved.exploration.runs[0].id);
+  assert.equal(readFileSync(file, 'utf8'), originalContent);
+});
+
 const plan = {
   question: original.question,
   scope: original.scope,
@@ -199,7 +316,9 @@ const plan = {
 
 const firstRound = {
   number: 1, lead_id: 'L2', queries: ['standard draft minutes'], visited_source_ids: ['S1'],
-  sources: original.sources, findings: original.findings, outcome: 'resolved', reason: 'Located the first draft.',
+  sources: original.sources, findings: original.findings.map((finding) => ({ ...finding, relation: 'new' })),
+  outcome: 'resolved', reason: 'Located the first draft.',
+  resolution: { finding_ids: ['F1'], assessment: 'answered', reason: 'The first draft credits the working group.' },
   leads: [{ question: 'What did the committee vote on?', priority: 'high', reason: 'The draft cites a vote.', discovered_from: ['S1'] }],
 };
 
@@ -213,35 +332,39 @@ test('checkpoints a prioritized discovery, publishes its trace and continues wit
 
   const roundFile = writeDraft(root, 'round.json', firstRound);
   jsonResult('record', checkpoint, roundFile);
-  const resumed = jsonResult('frontier', checkpoint);
+  const resumed = jsonResult('frontier', checkpoint, '--full');
   assert.equal(resumed.decision.stop_kind, 'round_budget');
   const { discovered_at: discoveredAt, ...child } = resumed.leads[2];
   assert.match(discoveredAt, /^\d{4}-\d{2}-\d{2}T/);
   assert.deepEqual(child, {
     id: 'L3', question: firstRound.leads[0].question, priority: 'high', reason: firstRound.leads[0].reason,
     parent_lead_id: 'L2', discovered_from: ['S1'], depth: 1, status: 'pending',
+    discoveries: [{ parent_lead_id: 'L2', source_ids: ['S1'], discovered_at: discoveredAt }],
   });
   assert.equal(resumed.usage.new_findings, 1);
   assert.equal(resumed.usage.searches, 1);
-  assert.deepEqual(resumed.coverage, { pending: 2, resolved: 1, blocked: 0, excluded: 0 });
+  assert.deepEqual(resumed.lead_status_counts, { pending: 2, resolved: 1, blocked: 0, excluded: 0 });
   assert.notEqual(run('record', checkpoint, roundFile).status, 0);
 
   const saved = jsonResult('finish', checkpoint, writeDraft(root, 'summary.json', { summary: original.summary }), join(root, 'result'));
   const parentContent = readFileSync(saved.research, 'utf8');
   const bundle = jsonResult('read', saved.research);
-  assert.equal(bundle.schema_version, 2);
+  assert.equal(bundle.schema_version, 3);
   assert.equal(bundle.exploration.runs[0].id, started.run_id);
   assert.deepEqual(bundle.exploration.runs[0].rounds[0].queries, firstRound.queries);
   assert.deepEqual(bundle.gaps, [plan.leads[0].question, firstRound.leads[0].question]);
   assert.match(readFileSync(saved.report, 'utf8'), /What did the committee vote on\?/);
 
   const continued = join(root, 'continued');
-  const second = jsonResult('start', writeDraft(root, 'continue.json', { limits: { max_rounds: 1 } }), continued, saved.research);
+  jsonResult('start', writeDraft(root, 'continue.json', { limits: { max_rounds: 1 } }), continued, saved.research);
+  const second = jsonResult('frontier', continued, '--full');
   assert.equal(second.decision.next_lead_id, 'L3');
   assert.deepEqual(second.prior_searches, firstRound.queries);
   jsonResult('record', continued, writeDraft(root, 'second-round.json', {
-    number: 1, lead_id: 'L3', queries: [], visited_source_ids: ['S1'], sources: [], findings: [], leads: [],
+    number: 1, lead_id: 'L3', queries: [], visited_source_ids: ['S1'], sources: [], leads: [],
+    findings: [{ text: 'The committee voted to publish the draft.', source_ids: ['S1'], relation: 'new' }],
     outcome: 'resolved', reason: 'The linked draft confirms the committee vote.',
+    resolution: { finding_ids: ['F2'], assessment: 'answered', reason: 'The linked draft identifies the motion.' },
   }));
   const next = jsonResult('finish', continued, writeDraft(root, 'next.json', { summary: 'The vote was confirmed.' }), join(root, 'next'));
   const updated = jsonResult('read', next.research);
@@ -285,8 +408,12 @@ test('rejects duplicate sources and searches, reserves the budget and protects h
     ...next, number: 3, queries: [], visited_source_ids: [], attempted_urls: ['https://example.org/minutes'],
     outcome: 'blocked', reason: 'The committee minutes are inaccessible.',
   }));
-  assert.equal(stopped.decision.stop_kind, 'low_gain');
-  assert.equal(stopped.leads[2].status, 'blocked');
+  assert.equal(stopped.decision.next_lead_id, 'L1');
+  const exhausted = jsonResult('record', checkpoint, writeDraft(root, 'normal.json', {
+    ...next, number: 4, lead_id: 'L1', queries: [], visited_source_ids: ['S1'],
+  }));
+  assert.equal(exhausted.decision.stop_kind, 'low_gain');
+  assert.equal(exhausted.lead_status_counts.blocked, 1);
 });
 
 test('upgrades a released-format save by carrying its gaps and preserves localized report citations', (t) => {
@@ -295,7 +422,7 @@ test('upgrades a released-format save by carrying its gaps and preserves localiz
   const content = readFileSync(originalFile, 'utf8');
   const checkpoint = join(root, 'checkpoint');
   const started = jsonResult('start', writeDraft(root, 'follow-up.json', {}), checkpoint, originalFile);
-  assert.equal(started.leads[0].question, original.gaps[0]);
+  assert.equal(started.current_lead.question, original.gaps[0]);
   const saved = jsonResult('finish', checkpoint, writeDraft(root, 'summary.json', {
     summary: '시간 한도에 도달했습니다.', user_limit: '사용자가 정한 시간 한도',
     report: { labels: koreanLabels, question: '표준은 어떻게 바뀌었나요?', previous: { findings: ['위원회가 초안을 공개했습니다.'] } },

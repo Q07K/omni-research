@@ -4,22 +4,22 @@
 
 [English](README.md)
 
-**공개 버전 `v0.2.0`**
+**공개 버전 `v0.3.0`**
 
 Omni Research는 공개 웹 자료에서 단서를 따라가는 독립형 Codex 플러그인입니다. 무엇을 발견했는지, 어떤 출처가 뒷받침하는지, 시간이 지나며 무엇이 바뀌었는지, 다음에 어떤 질문을 확인할지 기록합니다. 새 Codex 세션에서도 저장한 결과를 이어 쓸 수 있습니다.
 
 ## GitHub 마켓플레이스에서 설치
 
-Git, Codex CLI, Node.js 18 이상이 필요합니다. 아래 명령은 `v0.2.0`을 설치하며, Codex CLI `0.170.0`에서 검증했습니다.
+Git, Codex CLI, Node.js 18 이상이 필요합니다. 아래 명령은 `v0.3.0`을 설치합니다.
 
 ```sh
-codex plugin marketplace add Q07K/omni-research --ref v0.2.0
+codex plugin marketplace add Q07K/omni-research --ref v0.3.0
 codex plugin add omni-research@omni-research-marketplace
 ```
 
 웹 검색을 켠 새 Codex 채팅을 시작합니다. CLI에서는 `codex --search`를 실행합니다. Omni Research 스킬을 선택하거나 프롬프트를 `$omni-research`로 시작하세요.
 
-Codex 앱에서는 **Add plugin marketplace**를 선택해 소스에 `Q07K/omni-research`, Git ref에 `v0.2.0`을 입력합니다. 추가한 마켓플레이스에서 **Omni Research**를 설치하세요. [Codex에서 마켓플레이스를 추가하는 방법](https://github.com/openai/community-plugins#add-it-to-codex)
+Codex 앱에서는 **Add plugin marketplace**를 선택해 소스에 `Q07K/omni-research`, Git ref에 `v0.3.0`을 입력합니다. 추가한 마켓플레이스에서 **Omni Research**를 설치하세요. [Codex에서 마켓플레이스를 추가하는 방법](https://github.com/openai/community-plugins#add-it-to-codex)
 
 설치하면 사용자 범위에서 플러그인이 켜집니다. 특정 프로젝트에서만 사용하려면 사용자 설정에서 끄고, 신뢰한 프로젝트의 `.codex/config.toml`에서 `[plugins."omni-research@omni-research-marketplace"]` 아래에 `enabled = true`를 설정합니다. [프로젝트별 설정](https://developers.openai.com/plugins/build/plugins#enable-or-disable-a-plugin-for-a-repo)
 
@@ -30,7 +30,11 @@ Codex 앱에서는 **Add plugin marketplace**를 선택해 소스에 `Q07K/omni-
 | `report.md` | 발견한 내용, 근거 링크, 타임라인, 상충하는 근거, 남은 단서, 조사 종료 이유를 읽습니다. |
 | `research.json` | 새 세션에서 조사를 재개합니다. 질문, 출처 ID, 발견, 사건, 남은 단서와 플러그인·데이터 형식 버전이 담깁니다. |
 
-`v0.2.0`은 새 단서가 나온 출처와 부모 단서를 기록하고, 우선순위에 따라 다음 단서를 선택합니다. 각 회차의 검색어, 발견, 판단을 체크포인트에 저장합니다. 중단한 조사는 체크포인트 폴더를, 마친 조사는 `research.json`을 Codex에 전달해 이어갈 수 있습니다. 새 결과는 형식 2로 저장하며, `v0.1.0`의 형식 1도 읽고 이어갈 수 있습니다. [탐색과 체크포인트 형식](plugins/omni-research/skills/omni-research/references/research-frontier.md)
+`v0.2.0`부터 단서가 나온 출처와 부모 단서를 기록하고, 각 회차의 검색어와 발견, 판단을 체크포인트에 저장합니다. 중단한 조사는 체크포인트 폴더를, 마친 조사는 `research.json`을 Codex에 전달해 이어갈 수 있습니다. `v0.2.0` 예시에서 SI 킬로그램 조사 세 회차와 종료 이유, 후속 단서를 확인할 수 있습니다. [조사 보고서](examples/si-kilogram-frontier/report.md) · [형식 2 JSON](examples/si-kilogram-frontier/research.json)
+
+`v0.3.0`은 아직 확인하지 않은 단서에 조사 기회를 주고, 단서를 해결한 근거를 연결합니다. `Audit`은 이전 조사에서 빠진 출처와 반대 근거를 찾습니다. `Update`는 새로 발행된 자료, 뒤늦게 찾은 자료, 이전과 달라진 본문을 비교해 영향을 받은 결론을 기록합니다. 두 기능 모두 `review.json`을 남깁니다. [조사 검토와 비교](plugins/omni-research/skills/omni-research/references/research-workflows.md)
+
+Crossref·Wayback 조회, 독립 갈래의 검색 일괄 처리, 여러 조사에서 가져온 근거와 관계 내보내기도 지원합니다. 예약된 Codex 작업에서 정기 업데이트를 실행할 수 있습니다. 새 기능의 기록은 형식 4로 저장하며 형식 1~3도 이어갈 수 있습니다. [사용법](plugins/omni-research/skills/omni-research/references/research-workflows.md)
 
 JSON의 사건 날짜와 출처 ID를 사용하면 타임라인이나 근거 연결을 그릴 수 있습니다. 아래 그림은 실제 테스트 결과의 일부입니다. 첫 세션에서 공개 출처 4개를 확인했고, 새 세션에서 저장본을 읽어 출처 2개를 추가했습니다. 후속 발견에는 기존 출처와 새 출처를 함께 인용했습니다. [예시 보고서](examples/si-kilogram/report.md) · [예시 JSON](examples/si-kilogram/research.json)
 

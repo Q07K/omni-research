@@ -9,9 +9,18 @@
 | Localize reports | Save in the prompt language and continue from an earlier bundle in another language | Titles, labels and inherited prose use the chosen language. Original citations, dates and prior snapshot remain usable | `research-bundle.test.mjs` |
 | Traverse and resume leads | Start with two roots, record a child lead from a cited finding, check the checkpoint in a fresh process, then finish and continue | Priority and depth choose the next lead. Runs and rounds retain provenance, existing sources are reused, and unresolved leads remain in the report | `research-bundle.test.mjs` |
 | Enforce exploration limits | Submit a stale or out-of-order round, an extra query, a repeated URL or query, or a lead with an unknown source | Invalid rounds leave the checkpoint intact. Low gain leaves eligible high-priority leads available until a limit is reached | `research-bundle.test.mjs` |
-| Upgrade schema 1 | Start from an earlier research file and finish in a different report language | Old gaps carry into schema 2 as leads, original evidence and file contents survive, and the rendered text uses the supplied translations | `research-bundle.test.mjs` |
+| Upgrade schemas 1 and 2 | Start from an earlier research file and finish in schema 3 | Old gaps and evidence carry forward. The original file, legacy decisions, and citation metadata survive | `research-bundle.test.mjs` |
+| Ground resolutions and gain | Attempt to resolve without finding IDs or cite an uninspected finding. Submit reworded, independent, and contradictory evidence | Invalid resolutions leave the checkpoint intact. Paraphrases and shared origins contribute zero. Accepted findings retain IDs and relations | `research-bundle.test.mjs` |
+| Explore and recover | Keep high-priority leads open, rediscover a child through another path, and corrupt the latest cache | The fourth round can visit a normal lead. Provenance and planned dimension progress survive replay. Finish rejects inconsistent committed history | `research-bundle.test.mjs` |
 | Recover from access failure | Save a run whose only viable route failed and reopen the blocked lead after access changes | The no-evidence run keeps the attempted route and lead ID. The new run can resolve the same lead with verified evidence | `research-bundle.test.mjs` |
 | Evaluate comparable runs | Review the two reports against the same blind case and compare assessment files | Core and indirect results are counted separately. The scorer rejects mismatched conditions, budget violations, and credited items without evidence links | `research-evaluation.test.mjs` |
+| Compare developments | Upgrade a saved investigation, add both new and overlooked publications, and revisit the existing URL | Preview and saved review agree, dates and excerpts remain distinct, and prior claims link to changes. The baseline file is intact | `research-workflows.test.mjs` |
+| Recover an old passage | Compare a current passage to a dated archive linked to a legacy source with no saved quote | The older passage cites the archive, the current passage cites the original URL, and the capture is identified separately from a new publication | `research-workflows.test.mjs` |
+| Audit evidence origins | Find a reprint of an earlier record and attempt an unavailable archive route | The reprint and original share one origin, uncovered questions and the unavailable route remain visible, and invalid evidence is rejected | `research-workflows.test.mjs` |
+| Commit parallel work | Reserve two independent slots, exceed a slot's budget, retry, then read a finished bundle | An invalid batch leaves both rounds open. A valid batch is replayable and retains its combined budget | `research-workflows.test.mjs` |
+| Reuse and export | Select findings from investigations using different local IDs and export the results with an Update | One canonical source node, valid remapped citations, retained provenance, and evidence-linked relationships | `research-workflows.test.mjs` |
+| Discover alternative sources | Look up publication metadata or a dated archive with a provider response and a failed request | Return inspectable candidates and record provider unavailability separately. Verify live providers separately | `research-workflows.test.mjs` |
+| Schedule follow-up planning | Load a watch configuration before and after its due date, then retry on a later day | A completed linked update becomes the next baseline. An unfinished checkpoint is retained until its update completes | `research-workflows.test.mjs` |
 
 ## Research quality
 
@@ -33,7 +42,16 @@ Use a fresh project and session for each run. Match the model and reasoning effo
 node tests/research-evaluation.mjs prompt redis-valkey 6
 ```
 
-The case IDs are `redis-valkey`, `attention-alternatives`, and `mcp-a2a`. The rubric gives core and indirect findings and reference URLs for each case. Review what the run actually cited against the criterion, counting alternative sources that establish the same point. Use `partial` when the citation supports part of the criterion and `missing` when the report leaves it unresolved or lacks support. [Rubric](research-evaluation-cases.json)
+The rubric lists ten cases with core and indirect findings and reference URLs. Review what the run actually cited against the criterion, counting alternative sources that establish the same point. Use `partial` when the citation supports part of the criterion and `missing` when the report leaves it unresolved or lacks support. [Rubric](research-evaluation-cases.json)
+
+The CLI runner supports a repeatable pilot with native web search in both arms. It bridges Omni Research round drafts to the real bundle commands outside the model session and preserves the JSONL logs. Use new output directories for every arm and repetition. The bridge tests the research workflow in an environment where the Codex session cannot run Node. Validate the installed skill separately.
+
+```sh
+node tests/research-evaluation-run.mjs pilot-baseline si-kilogram 6 gpt-6.2-sol low 2026-12-11 plain-codex
+node tests/research-evaluation-run.mjs pilot-omni si-kilogram 6 gpt-6.2-sol low 2026-12-11 omni
+```
+
+The pilot uses a four-round candidate plan and reserves part of the search budget for later rounds. It rejects a run that exceeds measured query limits. Include every planning, research, repair, and synthesis call in candidate usage. Treat the prompt budget and observed query strings as separate records.
 
 Keep both reports and tool logs. Write one assessment JSON per run with the following fields. Include one `checks` entry per rubric ID and use the source links from that run. Record unreported token usage as `null`.
 
@@ -56,8 +74,10 @@ Keep both reports and tool logs. Write one assessment JSON per run with the foll
 }
 ```
 
+For a quality comparison, add `review` to both assessments. Review each material claim with its `claim`, `status` (`supported`, `contradicted`, or `unsupported`), `duplicate`, `primary`, `note`, and `urls`. Use common dimension names across both arms in `dimensions`. Count `avoidable_queries` from the tool logs and explain stopping with `stop.status` (`sound`, `partial`, or `premature`) and `stop.note`. Review each reported gap with `question`, `valid`, and `note`. In a continuation trial, include `resume.relevant` and `resume.reused` counts for prior evidence. Use reviewers unaware of the arm when feasible.
+
 ```sh
 node tests/research-evaluation.mjs compare baseline-assessment.json omni-assessment.json
 ```
 
-The tool checks comparable conditions and totals reviewed results. Verify claims against the cited documents during review, and retain the logs when assessing repeated queries, timing, and resume behavior. The automated tests exercise the scorer and the CLI state transitions. Live paired runs and the installed-skill checkpoint workflow are separate verification steps.
+The tool checks comparable conditions and totals reviewed results, including distinct supported claims per query when reviewed. Verify quality across at least ten questions and repeat each case before deciding whether the exploration policy is an improvement. Compare core and indirect discovery, support and contradiction rates, and query cost together. Keep interrupted or over-budget runs in the experiment record. The automated tests cover scoring and state transitions. Live paired runs and installed-skill checkpoints provide separate evidence.
