@@ -30,23 +30,32 @@ An optional finish-draft `evidence` object takes observations and source relatio
 
 The script validates source and finding IDs. Evaluate the excerpt's meaning and actual provenance using the inspected records. Use `origin_url` on verified claims of common or independent origin. Keep an archive capture date, the original source publication date, and today's access date separate.
 
-## Search two independent branches
+## Search independent branches
 
-Run `batch <checkpoint-dir>` after assigning meaningful dimensions in the plan. When the result contains two slots, each slot gives the round number, lead, and reserved query budget. Submit their independent queries in a grouped search call if supported by the host. Attribute each query and result to its own branch. Reconcile source IDs, repeated queries, and finding IDs in slot order and call `record-batch <checkpoint-dir> <rounds.json>` with the array of two ordinary round drafts. One invalid draft leaves both slots uncommitted; fix the drafts and retry. If the batch is empty or the work needs to be sequential, call `record` for the normal next lead.
+Set `parallelism` from 1 to 8 and assign meaningful dimensions in the plan. Existing plans retain their default of 2. Run `batch <checkpoint-dir>` to reserve independent leads with their round numbers and query budgets. Submit their queries in a grouped call when available. Attribute the results by branch, reconcile IDs in slot order, and call `record-batch <checkpoint-dir> <rounds.json>` with one ordinary draft per reserved slot. All drafts commit together. Use `record` for sequential dependencies or an empty batch.
 
 ## Use alternate source routes
 
 - Use `discover crossref <bibliographic query>` for candidate papers or `discover crossref <DOI>` for referenced DOIs in the record. Open the original text or a legitimate accessible copy before using it as evidence. [Crossref REST API](https://www.crossref.org/documentation/retrieve-metadata/rest-api/)
 - Use `discover wayback <public URL> [YYYY-MM-DD]` to find the nearest archive capture. Check the actual capture date and compare it to the investigation period. Open the snapshot to inspect its content. [Internet Archive Availability API](https://archive.org/help/wayback_api.php)
+- Use `discover openalex "<query>"` or `discover semantic-scholar "<query>"` for papers. For citation links use `discover openalex W123 citing` or `discover openalex W123 references`. Semantic Scholar takes a DOI or paper ID with either direction. Its optional key is `SEMANTIC_SCHOLAR_API_KEY`. An optional `OPENALEX_API_KEY` raises the OpenAlex quota. [OpenAlex API](https://help.openalex.org/api/) · [Semantic Scholar API](https://api.semanticscholar.org/api-docs/)
+- Use `discover exa "<query>"` or `discover tavily "<query>"` for alternate web search. Use `discover firecrawl "<public URL>"` to retrieve available Markdown. Configure `EXA_API_KEY`, `TAVILY_API_KEY`, or `FIRECRAWL_API_KEY` through the environment when using the corresponding service. [Exa API](https://exa.ai/docs/reference/search) · [Tavily API](https://docs.tavily.com/documentation/api-reference/endpoint/search) · [Firecrawl API](https://docs.firecrawl.dev/api-reference/endpoint/scrape)
+- Use `channel-plan "<topic>" [channels...]` to generate scoped queries for Codex web search. Channels are `docs`, `blogs`, `github`, `x`, `reddit`, `hackernews`, `youtube`, `chinese`, and `papers`. Select relevant channels within the budget.
 - If a provider is unavailable or empty, try the source owner's archive, publisher catalog, web search, citations, or prior tagged versions. A connector result is a lead for inspection. The built-in web search remains available.
 
-List each provider query in the round's `queries` using a route prefix when needed to distinguish distinct searches. Use optional `route_attempts` to record results and access problems, for example `[{"route":"crossref","target":"adoption schedule","status":"unavailable"}]`. Routes are `web`, `publisher`, `citation`, `crossref`, or `wayback`. Status is `found`, `no_results`, `unavailable`, or `blocked`.
+List each provider query in the round's `queries` using a route prefix when needed. Use `route_attempts` to record `found`, `no_results`, `unavailable`, or `blocked` for each provider or the `web`, `publisher`, `citation`, and `community` routes.
 
 ## Reuse and export investigations
 
 Run `lookup <research-root-or-file> <query>` to find matching findings with their cited sources. To reuse selected findings in a new investigation, add `"reuse": [{"path":"./adoption/research.json","finding_ids":["F1"]}]` to the new plan. Paths are relative to the plan file. Supply a question, scope, and at least one lead. The script imports selected findings, deduplicates source URLs, maps their IDs, and records provenance. It also brings over timeline and conflicts when every cited source was selected. Review older evidence for relevance and recency.
 
-Run `export <research-root-or-file> <new-output-dir>` to produce `knowledge-graph.json` and JSONL for investigations, sources, claims, events, relationships, and observations. Source nodes use canonical URLs, findings preserve citations and origin records, and relationships point to stable graph IDs. Unreadable bundles are reported in `skipped`.
+Use `topic <research-root-or-file> <topic>` to find the latest entry in each matching investigation history and select the relevant saved file for follow-up. Use `trace <research-root-or-file> <claim|entity|URL>` to walk the evidence and review its original links, excerpts and dates.
+
+In finish-draft `evidence.entities`, use objects with local ID `E1`, name, kind (`person`, `organization`, `technology`, `place`, `other`), `source_ids`, and optional `finding_ids` and `canonical_url`. In `evidence.entity_relations`, supply `from_entity_id`, `to_entity_id`, relation (`belongs_to`, `developed`, `uses`, `succeeded`, `precedes`, `causal_hypothesis`, `related_to`), `source_ids`, reason, `observed_on`, and optional `effective_on`. Keep earlier and later observations when relationships change. Reuse an entity's local ID in a continuation.
+
+Run `export <research-root-or-file> <new-output-dir> [sections]` for `knowledge-graph.json` and JSONL for investigations, sources, claims, entities, events, relationships, observations, and gaps. A comma-separated list (for example `entities,relationships`) limits which standalone JSONL files are emitted. The graph keeps stable IDs and source citations. Unreadable bundles appear in `skipped`.
+
+Finished investigations have `timeline.md`, `contradictions.md` and `unexplored-topics.md`, with the same localized labels and citations as the main report. Select `report.template` in a draft to control emphasis. Available layouts are `standard`, `brief`, `timeline`, `evidence`, `research`, `product`, `strategy` and `newsroom`.
 
 ## Run a monitored update
 
@@ -57,10 +66,11 @@ Create a local watch configuration with a saved baseline, an output folder dedic
   "baseline": "./baseline/research.json",
   "output_root": "./weekly-updates",
   "interval_days": 7,
-  "budget": "quick"
+  "budget": "quick",
+  "time_zone": "Asia/Seoul"
 }
 ```
 
-Call `monitor-plan <watch.json> [YYYY-MM-DD]` from the watch's scheduled Codex task or on demand. If due, use its baseline, checkpoint, output path, and Update plan. Resume a checkpoint at the supplied path if it already exists. A later invocation can recover a pending checkpoint bound to the current baseline. Completed updates become the baseline through their recorded parent bundle identity. The date argument can be set from the scheduler's timezone. The host scheduler triggers each run.
+Run `monitor-run <watch.json> [YYYY-MM-DD]` from a recurring task or on demand. It checks the schedule, uses the authenticated Codex CLI for public-web research, writes the review, and adopts completed updates as the next baseline. It resumes an interrupted checkpoint on the next run. Set optional `model` and `language` for the session. Use `monitor-watch <watch.json> [poll-seconds]` on a machine that stays on to keep checking and run due updates. Stop the foreground watcher with Ctrl+C. Use `monitor-plan` to preview a due decision without starting an investigation.
 
 Use `review.json` to surface evidenced changes, an incomplete investigation, or a blocked source route that needs attention. If the update completed and found neither material evidence changes nor actionable gaps, keep the report on disk and return a quiet completion status.

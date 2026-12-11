@@ -1,5 +1,6 @@
 import { date, list, object, text, urlKey } from './research-data.mjs';
 import { findingId } from './research-findings.mjs';
+import { readEntities } from './research-entities.mjs';
 
 const SOURCE_RELATIONS = new Set(['cites', 'reprints', 'revises', 'archives']);
 const REVIEW_MODES = new Set(['audit', 'update']);
@@ -9,7 +10,7 @@ function unique(items, key) {
   return [...new Map(items.map((item) => [key(item), item])).values()];
 }
 
-export function readEvidence(value, bundle, { inspected, previous } = {}) {
+export function readEvidence(value, bundle, { inspected, previous, prior } = {}) {
   const input = object(value, 'evidence');
   const sources = new Set(bundle.sources.map(({ id }) => id));
   const sourceRef = (id, field) => {
@@ -59,7 +60,10 @@ export function readEvidence(value, bundle, { inspected, previous } = {}) {
     source_relations: unique([...(previous?.source_relations ?? []), ...relations], JSON.stringify),
     reuse: unique([...(previous?.reuse ?? []), ...reuse], JSON.stringify),
   };
-  return Object.fromEntries(Object.entries(combined).filter(([, entries]) => entries.length));
+  return {
+    ...Object.fromEntries(Object.entries(combined).filter(([, entries]) => entries.length)),
+    ...readEntities(input, bundle, { inspected, prior, previous }),
+  };
 }
 
 function identifier(value, label) {
@@ -78,7 +82,12 @@ export function reviewWindow(value) {
 }
 
 export function readReview(value) {
-  return { ...reviewWindow(value), baseline_id: identifier(value.baseline_id, 'review baseline') };
+  const result = { ...reviewWindow(value), baseline_id: identifier(value.baseline_id, 'review baseline') };
+  if (value.coverage !== undefined) {
+    if (!['complete', 'partial'].includes(value.coverage)) throw new Error('Invalid review coverage');
+    result.coverage = value.coverage;
+  }
+  return result;
 }
 
 export function lastReviewed(bundle) {
@@ -92,10 +101,11 @@ export function lastReviewed(bundle) {
 export function makeReviewPlan(mode, bundle, from = lastReviewed(bundle), to = today()) {
   if (!from) throw new Error('Provide a baseline date for a saved investigation without dates');
   const review = reviewWindow({ mode, since: from, through: to });
+  const window = 'Through ' + to + ', ';
   const leads = mode === 'update' ? [
     ['new_publications', 'What was published after ' + from + ' and through ' + to + '?', 'Locate new evidence and distinguish older material found late.'],
-    ['source_revisions', 'What changed in the important sources already cited?', 'Compare dated versions or excerpts and record unavailable comparisons.'],
-    ['claim_impact', 'Which earlier findings are challenged, refined, or strengthened by the evidence?', 'Identify the affected findings and the basis for each assessment.'],
+    ['source_revisions', window + 'what changed in the important sources already cited?', 'Compare dated versions or excerpts and record unavailable comparisons.'],
+    ['claim_impact', window + 'which earlier findings did evidence challenge, refine, or strengthen?', 'Identify the affected findings and the basis for each assessment.'],
   ] : [
     ['coverage', 'What relevant primary records or perspectives were missed?', 'Look for gaps in the saved investigation independently of its original searches.'],
     ['independence', 'Which conclusions rest on one underlying record or weak citations?', 'Trace copies and citations back to their origin and seek independent support.'],

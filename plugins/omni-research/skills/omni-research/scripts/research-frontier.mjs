@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { evidence, list, object, source, text, urlKey, webUrl } from './research-data.mjs';
 import { assessFindings, assessResolution, emptyGain, findingId, wordingKey as key } from './research-findings.mjs';
-import { readRouteAttempts } from './research-discovery.mjs';
+import { readRouteAttempts, requiresExpandedRoute } from './research-discovery.mjs';
 
 const PROFILES = {
   quick: { max_rounds: 4, max_searches: 8, max_depth: 2 },
@@ -11,6 +11,7 @@ const PROFILES = {
   omni: { max_rounds: 50, max_searches: 150, max_depth: 8 },
 };
 const EXPLORATION_INTERVAL = 4;
+export const MAX_PARALLEL_LEADS = 8;
 const OUTCOMES = new Set(['pending', 'resolved', 'blocked', 'excluded']);
 
 function integer(value, field, minimum = 0) {
@@ -124,6 +125,12 @@ function beginRun(state, value) {
     rounds: [],
   };
   if (adaptive) Object.assign(state.run, { policy_version: 2, budget, dimensions });
+  if (input.parallelism !== undefined) {
+    if (!adaptive) throw new Error('Parallelism requires the adaptive research policy');
+    const parallelism = integer(input.parallelism, 'parallelism', 1);
+    if (parallelism > MAX_PARALLEL_LEADS) throw new Error('parallelism exceeds ' + MAX_PARALLEL_LEADS);
+    state.run.parallelism = parallelism;
+  }
   for (const root of roots) addLead(state, root, null, startedAt);
   if (!state.leads.some((lead) => lead.status === 'pending')) throw new Error('Supply a new or reopened lead for this run');
   state.inheritedIds = new Set(state.sources.map(({ id }) => id));
@@ -148,6 +155,7 @@ export function startRun(plan, previous) {
     started_at: new Date().toISOString(), scope: plan.scope ?? previous?.scope, roots,
     limits: plan.limits, reopen_lead_ids: plan.reopen_lead_ids, policy_version: 2,
     budget: plan.budget, dimensions: plan.dimensions ?? previous?.exploration?.runs.at(-1).dimensions,
+    parallelism: plan.parallelism,
   };
   const question = previous?.question ?? text(plan.question, 'question');
   return { question, state: beginRun(baseState(previous), run) };
@@ -206,15 +214,24 @@ export function parallelWork(state) {
   const first = state.leads.find(({ id }) => id === decision.next_lead_id);
   if (state.run.policy_version !== 2 || !first?.dimension || decision.remaining_searches < 2 ||
       state.run.limits.max_rounds - state.usage.rounds < 2) return { slots: [] };
-  const alternatives = state.leads.filter(({ dimension }) => dimension && dimension !== first.dimension);
-  const other = nextDecision({ ...state, leads: alternatives });
-  const second = alternatives.find(({ id }) => id === other.next_lead_id);
-  if (!second) return { slots: [] };
-  const reserved = Math.floor(decision.remaining_searches / 2);
+  const count = Math.min(state.run.parallelism ?? 2, decision.remaining_searches, state.run.limits.max_rounds - state.usage.rounds);
+  const selected = [first];
+  const dimensions = new Set([first.dimension]);
+  while (selected.length < count) {
+    const alternatives = state.leads.filter(({ dimension }) => dimension && !dimensions.has(dimension));
+    const other = nextDecision({ ...state, leads: alternatives });
+    const next = alternatives.find(({ id }) => id === other.next_lead_id);
+    if (!next) break;
+    selected.push(next);
+    dimensions.add(next.dimension);
+  }
+  if (selected.length < 2) return { slots: [] };
+  const reserved = Math.floor(decision.remaining_searches / selected.length);
+  const extra = decision.remaining_searches % selected.length;
   return {
-    slots: [first, second].map((lead, index) => ({
+    slots: selected.map((lead, index) => ({
       number: state.usage.rounds + index + 1, lead_id: lead.id, lead,
-      max_searches: index === 0 ? decision.remaining_searches - reserved : reserved,
+      max_searches: reserved + (index < extra ? 1 : 0),
     })),
   };
 }
@@ -222,14 +239,16 @@ export function parallelWork(state) {
 export function applyBatch(state, drafts) {
   const records = list(drafts, 'parallel rounds');
   const { slots } = parallelWork(state);
-  if (slots.length !== 2 || records.length !== slots.length) throw new Error('A parallel batch requires both reserved branches');
+  if (slots.length < 2 || records.length !== slots.length) throw new Error('A parallel batch requires all reserved branches');
   return records.map((draft, index) => applyRound(state, draft, slots[index], index === 0 ? slots.length : undefined));
 }
 
 function replayRounds(state, rounds, { verify = false } = {}) {
   for (let index = 0; index < rounds.length;) {
     const size = rounds[index].batch_size ?? 1;
-    if (![1, 2].includes(size) || index + size > rounds.length) throw new Error('Invalid parallel batch history');
+    if (!Number.isSafeInteger(size) || size < 1 || size > MAX_PARALLEL_LEADS || index + size > rounds.length) {
+      throw new Error('Invalid parallel batch history');
+    }
     const entries = rounds.slice(index, index + size);
     const restored = size === 1 ? [applyRound(state, entries[0])] : applyBatch(state, entries);
     if (verify && state.run.policy_version === 2 && !isDeepStrictEqual(restored, entries)) {
@@ -475,7 +494,7 @@ export function loadSnapshot(snapshot) {
   return state;
 }
 
-export function readExploration(bundle, value, { adaptive = false, extended = false } = {}) {
+export function readExploration(bundle, value, { adaptive = false, extended = false, expanded = false } = {}) {
   const input = object(value, 'exploration');
   const sourceCount = integer(input.base_source_count, 'exploration.base_source_count');
   const findingCount = integer(input.base_finding_count, 'exploration.base_finding_count');
@@ -492,6 +511,10 @@ export function readExploration(bundle, value, { adaptive = false, extended = fa
     if (state.run?.policy_version === 2 && run.policy_version !== 2) throw new Error('Cannot return to the original research policy');
     beginRun(state, run);
     const rounds = list(run.rounds, 'run.rounds');
+    if (!expanded && (run.parallelism !== undefined || rounds.some((round) =>
+      round.batch_size > 2 || round.route_attempts?.some(({ route }) => requiresExpandedRoute(route))))) {
+      throw new Error('Expanded parallelism and discovery routes require schema 5');
+    }
     if (!extended && rounds.some((round) => round.batch_size || round.route_attempts)) {
       throw new Error('Parallel batches and source routes require schema 4');
     }
