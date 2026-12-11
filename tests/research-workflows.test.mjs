@@ -329,7 +329,7 @@ test('plans public community searches and queries scholarly, web and full-text p
   const provider = async (url, options) => {
     seen.push({ url, options });
     if (url.hostname === 'api.openalex.org') return Response.json({ results: [{ id: 'https://openalex.org/W123', display_name: 'Citing paper' }] });
-    if (url.hostname === 'api.semanticscholar.org') return Response.json({ data: [{ citedPaper: { url: 'https://www.semanticscholar.org/paper/123', title: 'Referenced paper' } }] });
+    if (url.hostname === 'api.semanticscholar.org') return Response.json({ data: [{ citedPaper: { paperId: '123', url: 'https://www.semanticscholar.org/paper/123', title: 'Referenced paper' } }] });
     if (url.hostname === 'api.firecrawl.dev') return Response.json({ success: true, data: { markdown: 'Inspected passage', metadata: { sourceURL: initialSource.url } } });
     return Response.json({ results: [{ url: initialSource.url, title: 'Search result', content: 'Snippet' }] });
   };
@@ -340,7 +340,10 @@ test('plans public community searches and queries scholarly, web and full-text p
     ['tavily', ['standard adoption', undefined], { TAVILY_API_KEY: 'fixture' }],
     ['firecrawl', [initialSource.url, undefined], { FIRECRAWL_API_KEY: 'fixture' }],
   ]) {
-    assert.equal((await discover(route, ...args, provider, env)).status, 'found');
+    const result = await discover(route, ...args, provider, env);
+    assert.equal(result.status, 'found');
+    if (route === 'openalex') assert.equal(result.candidates[0].paper_id, 'W123');
+    if (route === 'semantic-scholar') assert.equal(result.candidates[0].paper_id, '123');
   }
   assert.equal(seen[0].url.searchParams.get('filter'), 'cites:W123');
   assert.match(seen[1].url.pathname, /references$/);

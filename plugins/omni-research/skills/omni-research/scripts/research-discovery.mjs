@@ -82,6 +82,17 @@ function linkedCandidate(value, title, content) {
   };
 }
 
+function scholarCandidate(item, route) {
+  if (!item) return null;
+  const url = route === 'openalex'
+    ? item.best_oa_location?.landing_page_url ?? item.doi ?? item.id
+    : item.openAccessPdf?.url ?? item.url;
+  const candidate = linkedCandidate(url, item.display_name ?? item.title);
+  if (!candidate) return null;
+  const paper_id = route === 'openalex' ? item.id?.replace(/^https?:\/\/openalex\.org\//i, '') : item.paperId;
+  return { ...candidate, ...(paper_id ? { paper_id } : {}) };
+}
+
 function paperRequest(route, input, direction, env) {
   if (![undefined, 'citing', 'references'].includes(direction)) throw new Error('Use citing or references for citation discovery');
   const common = { limit: String(MAX_CANDIDATES) };
@@ -96,7 +107,7 @@ function paperRequest(route, input, direction, env) {
       url, headers: key ? { 'x-api-key': key } : {},
       extract: (data) => list(data.data, 'Semantic Scholar papers').map((entry) => {
         const work = direction === 'citing' ? entry.citingPaper : direction === 'references' ? entry.citedPaper : entry;
-        return work && linkedCandidate(work.openAccessPdf?.url ?? work.url, work.title);
+        return scholarCandidate(work, route);
       }),
     };
   }
@@ -112,9 +123,8 @@ function paperRequest(route, input, direction, env) {
   return {
     url,
     extract: (data) => direction === 'references'
-      ? list(data.referenced_works, 'OpenAlex references').map((id) => linkedCandidate(id))
-      : list(data.results, 'OpenAlex works').map((item) =>
-        linkedCandidate(item.best_oa_location?.landing_page_url ?? item.doi ?? item.id, item.display_name)),
+      ? list(data.referenced_works, 'OpenAlex references').map((id) => scholarCandidate({ id }, route))
+      : list(data.results, 'OpenAlex works').map((item) => scholarCandidate(item, route)),
   };
 }
 
