@@ -55,6 +55,28 @@ export function lookupResearch(collection, query) {
   return { matches, skipped: collection.skipped };
 }
 
+export function lookupTopics(collection, query) {
+  const normalized = wordingKey(text(query, 'topic'));
+  const terms = normalized.split(' ');
+  const topics = new Map();
+  for (const { id, path, bundle } of collection.entries) {
+    const question = wordingKey(bundle.question);
+    const context = wordingKey(bundle.question + ' ' + bundle.scope);
+    if (!terms.every((term) => context.includes(term))) continue;
+    const entry = {
+      research_id: id, path, question: bundle.question, reviewed_on: lastReviewed(bundle) ?? null,
+      last_run_at: bundle.exploration?.runs.at(-1)?.started_at ?? null,
+      relevance: question === normalized ? 2 : terms.every((term) => question.includes(term)) ? 1 : 0,
+    };
+    const key = bundle.exploration?.runs[0]?.id ?? question;
+    const previous = topics.get(key);
+    if (!previous || [previous.reviewed_on, previous.last_run_at].join(' ') <= [entry.reviewed_on, entry.last_run_at].join(' ')) topics.set(key, entry);
+  }
+  const matches = [...topics.values()].sort((a, b) =>
+    b.relevance - a.relevance || (b.reviewed_on ?? '').localeCompare(a.reviewed_on ?? '') || a.path.localeCompare(b.path));
+  return { matches, skipped: collection.skipped };
+}
+
 function claimKey(entry) {
   return JSON.stringify([wordingKey(entry.text), [...entry.source_ids].sort()]);
 }
@@ -66,6 +88,8 @@ export function seedResearch(plan, planPath, readBundle) {
   const conflicts = new Map();
   const observations = [];
   const source_relations = [];
+  const entities = new Map();
+  const entity_relations = [];
   const reuse = [];
   for (const entry of list(plan.reuse, 'reuse')) {
     const selection = object(entry, 'reuse selection');
@@ -73,6 +97,7 @@ export function seedResearch(plan, planPath, readBundle) {
     const research_id = fingerprint(bundle);
     const sourceById = new Map(bundle.sources.map((source) => [source.id, source]));
     const importedIds = new Map();
+    const importedFindings = new Map();
     const selected = new Set(list(selection.finding_ids, 'reused finding IDs'));
     for (const from_finding_id of selected) {
       const from = typeof from_finding_id === 'string' && /^F[1-9]\d*$/.test(from_finding_id)
@@ -89,7 +114,9 @@ export function seedResearch(plan, planPath, readBundle) {
       const finding = { text: from.text, source_ids: [...new Set(source_ids)] };
       const key = claimKey(finding);
       if (!findings.has(key)) findings.set(key, { id: findingId(findings.size), finding });
-      reuse.push({ research_id, question: bundle.question, from_finding_id, finding_id: findings.get(key).id });
+      const finding_id = findings.get(key).id;
+      importedFindings.set(from_finding_id, finding_id);
+      reuse.push({ research_id, question: bundle.question, from_finding_id, finding_id });
     }
     const preserved = [...(bundle.evidence?.observations ?? [])];
     for (const { rounds } of bundle.exploration?.runs ?? []) {
@@ -110,6 +137,30 @@ export function seedResearch(plan, planPath, readBundle) {
         source_relations.push({ ...relation, from_source_id, to_source_id });
       }
     }
+    const importedEntities = new Map();
+    for (const entity of bundle.evidence?.entities ?? []) {
+      const finding_ids = entity.finding_ids.map((id) => importedFindings.get(id)).filter(Boolean);
+      const source_ids = entity.source_ids.map((id) => importedIds.get(id)).filter(Boolean);
+      if (!finding_ids.length || !source_ids.length) continue;
+      const key = entityKey(entity);
+      const item = entities.get(key) ?? {
+        ...entity, id: 'E' + (entities.size + 1), source_ids: [], finding_ids: [],
+      };
+      item.source_ids = [...new Set([...item.source_ids, ...source_ids])];
+      item.finding_ids = [...new Set([...item.finding_ids, ...finding_ids])];
+      entities.set(key, item);
+      importedEntities.set(entity.id, item.id);
+    }
+    for (const relation of bundle.evidence?.entity_relations ?? []) {
+      const from_entity_id = importedEntities.get(relation.from_entity_id);
+      const to_entity_id = importedEntities.get(relation.to_entity_id);
+      if (!from_entity_id || !to_entity_id || from_entity_id === to_entity_id) continue;
+      if (!relation.source_ids.every((id) => importedIds.has(id))) continue;
+      entity_relations.push({
+        ...relation, from_entity_id, to_entity_id,
+        source_ids: [...new Set(relation.source_ids.map((id) => importedIds.get(id)))],
+      });
+    }
     for (const [target, items] of [[timeline, bundle.timeline], [conflicts, bundle.conflicts]]) {
       for (const item of items) {
         if (!item.source_ids.every((id) => importedIds.has(id))) continue;
@@ -120,7 +171,7 @@ export function seedResearch(plan, planPath, readBundle) {
   }
   if (!findings.size) throw new Error('Select at least one finding to reuse');
   return {
-    evidence: { reuse, observations, source_relations },
+    evidence: { reuse, observations, source_relations, entities: [...entities.values()], entity_relations },
     research: {
       question: text(plan.question, 'question'), scope: text(plan.scope, 'scope'),
       summary: 'Evidence selected for reuse.', stop_reason: 'Selected evidence imported.',
@@ -130,10 +181,16 @@ export function seedResearch(plan, planPath, readBundle) {
   };
 }
 
+function entityKey(entity) {
+  return fingerprint(['entity', entity.kind, entity.canonical_url ? urlKey(entity.canonical_url) : wordingKey(entity.name)]);
+}
+
 export function buildGraph(collection) {
   const sources = new Map();
   const claims = new Map();
   const events = new Map();
+  const entities = new Map();
+  const gaps = new Map();
   const relationships = new Map();
   const observations = new Map();
   const investigations = [];
@@ -154,7 +211,14 @@ export function buildGraph(collection) {
   const pendingReuse = [];
   for (const { id: research_id, bundle } of collection.entries) {
     if (allClaimIds.has(research_id)) continue;
-    investigations.push({ id: research_id, question: bundle.question, gaps: bundle.gaps });
+    const reviewed_on = lastReviewed(bundle) ?? null;
+    investigations.push({ id: research_id, question: bundle.question, gaps: bundle.gaps, reviewed_on });
+    for (const gap of bundle.gaps) {
+      const id = fingerprint(['gap', wordingKey(gap)]);
+      const entry = gaps.get(id) ?? { id, text: gap, records: [] };
+      entry.records.push({ research_id, reviewed_on });
+      gaps.set(id, entry);
+    }
     const sourceIds = new Map();
     for (const entry of bundle.sources) {
       const source = registerSource(entry.url);
@@ -193,7 +257,7 @@ export function buildGraph(collection) {
           for (const excerpt of finding.excerpts ?? []) recordObservation({ ...excerpt, observed_on: recorded_at.slice(0, 10) });
           if (!finding.id) continue;
           for (const other of finding.related_finding_ids) {
-            link(claimIds.get(finding.id), claimIds.get(other), finding.relation, { research_id, finding_id: finding.id });
+            link(claimIds.get(finding.id), claimIds.get(other), finding.relation, { research_id, finding_id: finding.id, recorded_at });
           }
         }
       }
@@ -202,6 +266,23 @@ export function buildGraph(collection) {
     for (const relation of bundle.evidence?.source_relations ?? []) {
       link(sourceIds.get(relation.from_source_id), sourceIds.get(relation.to_source_id), relation.relation,
         { research_id, locator: relation.locator, quote: relation.quote });
+    }
+    const entityIds = new Map();
+    for (const entity of bundle.evidence?.entities ?? []) {
+      const id = entityKey(entity);
+      const item = entities.get(id) ?? { id, kind: entity.kind, name: entity.name, canonical_url: entity.canonical_url, records: [] };
+      const provenance = { research_id, entity_id: entity.id };
+      item.records.push(provenance);
+      entities.set(id, item);
+      entityIds.set(entity.id, id);
+      for (const source of entity.source_ids) link(id, sourceIds.get(source), 'documented_by', provenance);
+      for (const finding of entity.finding_ids) link(id, claimIds.get(finding), 'appears_in', provenance);
+    }
+    for (const relation of bundle.evidence?.entity_relations ?? []) {
+      const { from_entity_id, to_entity_id, source_ids, ...datesAndReason } = relation;
+      link(entityIds.get(from_entity_id), entityIds.get(to_entity_id), relation.relation, {
+        research_id, ...datesAndReason, source_ids: source_ids.map((id) => sourceIds.get(id)),
+      });
     }
     for (const record of bundle.evidence?.reuse ?? []) pendingReuse.push({ research_id, record });
   }
@@ -214,12 +295,52 @@ export function buildGraph(collection) {
     claims.get(from).reused_from.push(provenance);
   }
   return {
-    schema_version: 1, investigations, sources: [...sources.values()], claims: [...claims.values()], events: [...events.values()],
+    schema_version: 2, investigations, sources: [...sources.values()], claims: [...claims.values()], events: [...events.values()],
+    entities: [...entities.values()], gaps: [...gaps.values()],
     relationships: [...relationships.values()], observations: [...observations.values()],
     skipped: collection.skipped.map(({ path, error }) => {
       const file = relative(collection.root, path);
       return { path: file, error: error.replaceAll(path, file) };
     }),
+  };
+}
+
+export function traceGraph(graph, query) {
+  const terms = wordingKey(text(query, 'trace query')).split(' ');
+  const nodes = [...graph.entities, ...graph.claims, ...graph.events, ...graph.sources];
+  const roots = nodes.filter((item) => {
+    const searchable = wordingKey([item.id, item.name, item.text, item.url].filter(Boolean).join(' '));
+    return terms.every((term) => searchable.includes(term));
+  }).slice(0, 12);
+  const selected = new Set(roots.map(({ id }) => id));
+  let frontier = new Set(selected);
+  for (let depth = 0; depth < 4 && frontier.size && selected.size < 64; depth++) {
+    const next = new Set();
+    for (const edge of graph.relationships) {
+      const supported = edge.relation === 'supported_by' || edge.relation === 'reported_by' || edge.relation === 'documented_by';
+      const neighbor = frontier.has(edge.from) ? edge.to : !supported && frontier.has(edge.to) ? edge.from : null;
+      if (neighbor && !selected.has(neighbor) && selected.size < 64) {
+        selected.add(neighbor);
+        next.add(neighbor);
+      }
+      if (frontier.has(edge.from) || frontier.has(edge.to)) {
+        for (const item of edge.evidence) {
+          for (const source of item.source_ids ?? []) {
+            if (!selected.has(source) && selected.size < 64) {
+              selected.add(source);
+              next.add(source);
+            }
+          }
+        }
+      }
+    }
+    frontier = next;
+  }
+  return {
+    roots: roots.map(({ id }) => id),
+    ...Object.fromEntries(['entities', 'claims', 'events', 'sources'].map((field) => [field, graph[field].filter(({ id }) => selected.has(id))])),
+    relationships: graph.relationships.filter(({ from, to }) => selected.has(from) && selected.has(to)),
+    observations: graph.observations.filter(({ source_id }) => selected.has(source_id)), skipped: graph.skipped,
   };
 }
 
@@ -243,7 +364,15 @@ function pendingMonitor(root, baseline, since, through, skipped) {
   return null;
 }
 
-export function planMonitoring(config, configPath, readBundle, now = new Date().toISOString().slice(0, 10)) {
+function monitorDate(timeZone) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(new Date());
+  const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+  return [values.year, values.month, values.day].join('-');
+}
+
+export function planMonitoring(config, configPath, readBundle, now = monitorDate(config.time_zone)) {
   const root = dirname(configPath);
   const baseline = resolve(root, text(config.baseline, 'monitor baseline'));
   const output_root = resolve(root, text(config.output_root, 'monitor output root'));
@@ -272,17 +401,20 @@ export function planMonitoring(config, configPath, readBundle, now = new Date().
     branch.push(...children.get(entry.id) ?? []);
   }
   const reference = latest?.bundle ?? initial;
-  const since = latest?.bundle.review.through ?? config.since ?? lastReviewed(initial);
-  if (!since) throw new Error('Provide since for a monitor baseline without dated evidence');
-  const next_on = monitoringDate(date(since, 'monitor since'), interval);
+  const lastCheck = latest?.bundle.review.through ?? config.since ?? lastReviewed(initial);
+  if (!lastCheck) throw new Error('Provide since for a monitor baseline without dated evidence');
+  const since = latest?.bundle.review.coverage === 'partial' ? latest.bundle.review.since : lastCheck;
+  const next_on = monitoringDate(date(lastCheck, 'last monitor check'), interval);
   const due = through >= next_on;
   const day = due ? pendingMonitor(output_root, latest?.id ?? initialId, since, through, collection.skipped) ?? through : through;
+  const plan = due ? makeReviewPlan('update', reference, since, day) : null;
+  if (plan) plan.review.monitor = true;
   return {
     due, next_on, baseline: latest?.path ?? baseline, output_root, skipped: collection.skipped,
     ...(due ? {
       checkpoint: join(output_root, day + '-checkpoint'), output: join(output_root, day),
       plan: {
-        ...makeReviewPlan('update', reference, since, day),
+        ...plan,
         ...(config.budget !== undefined ? { budget: config.budget } : {}),
         ...(config.limits !== undefined ? { limits: config.limits } : {}),
       },

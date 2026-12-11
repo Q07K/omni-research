@@ -35,4 +35,4 @@ Supply the current `summary`, complete remaining `gaps`, and this pass's `stop_r
 
 ## Saved versions
 
-The script adds the integer `schema_version` for data format compatibility and records `plugin_version` from the installed manifest. `read` and `start` accept schemas 1–4. Use `continue` for schema 1 integrations. Schema 4 preserves parallel batches, source-route attempts, or [extended evidence and review metadata](research-workflows.md). Drafts omit both version fields. The `report` object supplies rendering metadata for Markdown.
+The script adds `schema_version` for data compatibility and records `plugin_version` from the installed manifest. `read` and `start` accept schemas 1–5. Use `continue` for schema 1 integrations. Schema 4 preserves the original paired batches, source routes, evidence and review metadata. Schema 5 adds variable parallelism, additional providers, entities and dated relationships. Drafts omit both version fields. See the [workflow reference](research-workflows.md) for report templates and view files.

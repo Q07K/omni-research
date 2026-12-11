@@ -3,14 +3,15 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSy
 import { dirname, join } from 'node:path';
 import { list, object, text, validateResearch } from './research-data.mjs';
 import { applyBatch, applyRound, closeRun, explorationData, frontierStatus, loadSnapshot, parallelWork, readExploration, restoreRun, snapshotState, startRun } from './research-frontier.mjs';
-import { buildGraph, collectResearch, fingerprint, lookupResearch, planMonitoring, seedResearch } from './research-collection.mjs';
+import { buildGraph, collectResearch, fingerprint, lookupResearch, lookupTopics, planMonitoring, seedResearch, traceGraph } from './research-collection.mjs';
 import { compareResearch, makeReviewPlan, readEvidence, readReview, reviewWindow } from './research-review.mjs';
-import { discover } from './research-discovery.mjs';
+import { channelPlan, discover, requiresExpandedRoute } from './research-discovery.mjs';
 
 const LEGACY_SCHEMA_VERSION = 1;
 const FRONTIER_SCHEMA_VERSION = 2;
 const SCHEMA_VERSION = 3;
 const EVIDENCE_SCHEMA_VERSION = 4;
+const EXPANDED_SCHEMA_VERSION = 5;
 const CHECKPOINT_VERSION = 2;
 const DEFAULT_REPORT_LABELS = {
   title: 'Omni Research',
@@ -41,8 +42,8 @@ function readJson(input) {
 
 function validateBundle(value) {
   const bundle = object(value, 'research bundle');
-  if (![LEGACY_SCHEMA_VERSION, FRONTIER_SCHEMA_VERSION, SCHEMA_VERSION, EVIDENCE_SCHEMA_VERSION].includes(bundle.schema_version)) {
-    throw new Error(`Unsupported schema_version ${JSON.stringify(bundle.schema_version)}; expected 1, 2, 3, or 4`);
+  if (![LEGACY_SCHEMA_VERSION, FRONTIER_SCHEMA_VERSION, SCHEMA_VERSION, EVIDENCE_SCHEMA_VERSION, EXPANDED_SCHEMA_VERSION].includes(bundle.schema_version)) {
+    throw new Error(`Unsupported schema_version ${JSON.stringify(bundle.schema_version)}; expected 1–5`);
   }
   const result = {
     schema_version: bundle.schema_version,
@@ -51,10 +52,15 @@ function validateBundle(value) {
   };
   if (bundle.schema_version !== LEGACY_SCHEMA_VERSION) {
     result.exploration = readExploration(result, bundle.exploration, {
-      adaptive: bundle.schema_version >= SCHEMA_VERSION, extended: bundle.schema_version === EVIDENCE_SCHEMA_VERSION,
+      adaptive: bundle.schema_version >= SCHEMA_VERSION, extended: bundle.schema_version >= EVIDENCE_SCHEMA_VERSION,
+      expanded: bundle.schema_version === EXPANDED_SCHEMA_VERSION,
     });
   }
-  if (bundle.schema_version === EVIDENCE_SCHEMA_VERSION) {
+  if (bundle.schema_version >= EVIDENCE_SCHEMA_VERSION) {
+    if (bundle.schema_version === EVIDENCE_SCHEMA_VERSION &&
+        (bundle.evidence?.entities || bundle.evidence?.entity_relations || bundle.review?.coverage)) {
+      throw new Error('Entities, dated relationships and monitor coverage require schema 5');
+    }
     if (bundle.evidence !== undefined) result.evidence = readEvidence(bundle.evidence, result);
     if (bundle.review !== undefined) result.review = readReview(bundle.review);
   }
@@ -98,7 +104,7 @@ function extendResearch(previous, update, report) {
 
 function renderReport(bundle, report) {
   let labels = DEFAULT_REPORT_LABELS;
-  if (report !== undefined) {
+  if (report?.labels !== undefined) {
     const supplied = object(report.labels, 'report.labels');
     labels = Object.fromEntries(Object.keys(DEFAULT_REPORT_LABELS).map((key) => {
       const label = text(supplied[key], `report.labels.${key}`);
@@ -114,20 +120,40 @@ function renderReport(bundle, report) {
     `${eventDate ? `**${eventDate}** ` : ''}${entry} ${cite(ids)}`;
   const bullets = (values) => values.length ? values.map((value) => `- ${value}`).join('\n') : `- ${labels.empty}`;
 
-  return [
-    `# ${labels.title}`,
-    `**${labels.question}** ${question}\n\n**${labels.scope}** ${bundle.scope}`,
-    `## ${labels.summary}\n\n${bundle.summary}`,
-    `## ${labels.findings}\n\n${bullets(bundle.findings.map(withEvidence))}`,
-    `## ${labels.timeline}\n\n${bullets(bundle.timeline.map(withEvidence))}`,
-    `## ${labels.conflicts}\n\n${bullets(bundle.conflicts.map(withEvidence))}`,
-    `## ${labels.gaps}\n\n${bullets(gaps.map((gap) => gap.text))}`,
-    `**${labels.stop_reason}** ${bundle.stop_reason}`,
-    `## ${labels.sources}\n\n${bullets(bundle.sources.map((entry) => {
+  const sections = {
+    summary: `## ${labels.summary}\n\n${bundle.summary}`,
+    findings: `## ${labels.findings}\n\n${bullets(bundle.findings.map(withEvidence))}`,
+    timeline: `## ${labels.timeline}\n\n${bullets(bundle.timeline.map(withEvidence))}`,
+    conflicts: `## ${labels.conflicts}\n\n${bullets(bundle.conflicts.map(withEvidence))}`,
+    gaps: `## ${labels.gaps}\n\n${bullets(gaps.map((gap) => gap.text))}`,
+    stop: `**${labels.stop_reason}** ${bundle.stop_reason}`,
+    sources: `## ${labels.sources}\n\n${bullets(bundle.sources.map((entry) => {
       const publication = entry.published_on ? `, ${labels.published} ${entry.published_on}` : '';
       return `${cite([entry.id])} ${entry.title} (${labels[entry.kind]}${publication}, ${labels.accessed} ${entry.accessed_on})`;
     }))}`,
-  ].join('\n\n') + '\n';
+  };
+  const layouts = {
+    standard: ['summary', 'findings', 'timeline', 'conflicts', 'gaps', 'stop', 'sources'],
+    brief: ['summary', 'findings', 'gaps', 'stop', 'sources'],
+    timeline: ['summary', 'timeline', 'findings', 'conflicts', 'gaps', 'stop', 'sources'],
+    evidence: ['summary', 'conflicts', 'findings', 'timeline', 'gaps', 'stop', 'sources'],
+    research: ['summary', 'findings', 'conflicts', 'timeline', 'sources', 'gaps', 'stop'],
+    product: ['summary', 'findings', 'gaps', 'conflicts', 'timeline', 'stop', 'sources'],
+    strategy: ['summary', 'conflicts', 'findings', 'gaps', 'timeline', 'stop', 'sources'],
+    newsroom: ['summary', 'timeline', 'conflicts', 'findings', 'sources', 'gaps', 'stop'],
+  };
+  const template = report?.template ?? 'standard';
+  if (!Object.hasOwn(layouts, template)) throw new Error('Invalid report template');
+  const render = (title, parts) => [`# ${title}`, `**${labels.question}** ${question}\n\n**${labels.scope}** ${bundle.scope}`,
+    ...parts.map((key) => sections[key])].join('\n\n') + '\n';
+  return {
+    markdown: render(labels.title, layouts[template]),
+    views: {
+      'timeline.md': render(labels.timeline, ['timeline']),
+      'contradictions.md': render(labels.conflicts, ['conflicts']),
+      'unexplored-topics.md': render(labels.gaps, ['gaps', 'stop']),
+    },
+  };
 }
 
 function publishFiles(output, files, marker) {
@@ -168,12 +194,13 @@ function publishFiles(output, files, marker) {
 
 const json = (value) => JSON.stringify(value, null, 2) + '\n';
 
-function publish(output, bundle, markdown, review) {
-  const files = { 'report.md': markdown, 'research.json': json(bundle) };
+function publish(output, bundle, markdown, review, views) {
+  const files = { 'report.md': markdown, 'research.json': json(bundle), ...views };
   if (review) files['review.json'] = json(review);
   publishFiles(output, files, 'research.json');
   const result = { report: join(output, 'report.md'), research: join(output, 'research.json') };
   if (review) result.review = join(output, 'review.json');
+  if (views) result.views = Object.keys(views).map((file) => join(output, file));
   console.log(JSON.stringify(result));
 }
 
@@ -247,7 +274,7 @@ function readCheckpoint(path, { full = false } = {}) {
     if (name !== `round-${rounds.length + 1}`) throw new Error(`Missing checkpoint entry round-${rounds.length + 1}`);
     const entry = index === entries.length - 1 ? lastEntry : readEntry(name);
     if (entry.rounds) {
-      if (entry.rounds.length !== 2 || entry.rounds[0]?.batch_size !== 2) throw new Error('Invalid checkpoint batch');
+      if (entry.rounds.length < 2 || entry.rounds[0]?.batch_size !== entry.rounds.length) throw new Error('Invalid checkpoint batch');
       rounds.push(...entry.rounds);
     } else {
       if (entry.batch_size !== undefined) throw new Error('Incomplete checkpoint batch');
@@ -271,24 +298,33 @@ function finishCheckpoint(checkpoint, draft) {
     ...closeRun(state, draft),
   };
   const validated = validateResearch(previous ? extendResearch(previous, additions) : additions, { requireFindings: false });
-  const observed = readEvidence(draft.evidence ?? {}, validated, { inspected: state.inspected });
-  const evidence = readEvidence(observed, validated, { previous: previous?.evidence ?? input.seed_evidence });
-  const extended = Object.keys(evidence).length > 0 || input.review || previous?.schema_version === EVIDENCE_SCHEMA_VERSION ||
+  const inherited = previous?.evidence ?? input.seed_evidence;
+  const observed = readEvidence(draft.evidence ?? {}, validated, { inspected: state.inspected, prior: inherited });
+  const evidence = readEvidence(observed, validated, { previous: inherited });
+  const expanded = previous?.schema_version === EXPANDED_SCHEMA_VERSION || state.run.parallelism !== undefined || input.review?.monitor ||
+    evidence.entities || evidence.entity_relations ||
+    state.run.rounds.some(({ route_attempts }) => route_attempts?.some(({ route }) => requiresExpandedRoute(route)));
+  const extended = expanded || Object.keys(evidence).length > 0 || input.review || previous?.schema_version === EVIDENCE_SCHEMA_VERSION ||
     state.run.rounds.some((round) => round.batch_size || round.route_attempts);
   if (extended && state.run.policy_version !== 2) throw new Error('Start a new run to record extended evidence');
-  const schema_version = extended ? EVIDENCE_SCHEMA_VERSION : state.run.policy_version === 2 ? SCHEMA_VERSION : FRONTIER_SCHEMA_VERSION;
+  const schema_version = expanded ? EXPANDED_SCHEMA_VERSION : extended ? EVIDENCE_SCHEMA_VERSION
+    : state.run.policy_version === 2 ? SCHEMA_VERSION : FRONTIER_SCHEMA_VERSION;
   const bundle = { schema_version, plugin_version: pluginVersion(), ...validated, exploration: explorationData(state) };
   if (Object.keys(evidence).length) bundle.evidence = evidence;
   let review;
   if (input.review) {
     bundle.review = readReview(input.review);
+    if (input.review.monitor) {
+      const open = new Set(state.leads.filter(({ status }) => status === 'pending' || status === 'blocked').map(({ question }) => question));
+      bundle.review.coverage = state.run.roots.some(({ question }) => open.has(question)) ? 'partial' : 'complete';
+    }
     if (!previous || fingerprint(previous) !== bundle.review.baseline_id) throw new Error('Review baseline does not match its checkpoint');
     review = compareResearch(previous, bundle, bundle.review, observed);
   }
   const display = previous && report?.previous !== undefined
     ? validateResearch(extendResearch(previous, additions, report), { requireFindings: false })
     : bundle;
-  return { bundle, markdown: renderReport(display, report), review };
+  return { bundle, ...renderReport(display, report), review };
 }
 
 async function main([command, ...args]) {
@@ -313,6 +349,7 @@ async function main([command, ...args]) {
     if (plan.review !== undefined) {
       if (!past) throw new Error('A review requires a saved investigation');
       entry.review = { ...reviewWindow(plan.review), baseline_id: fingerprint(past) };
+      if (plan.review.monitor === true && entry.review.mode === 'update') entry.review.monitor = true;
     }
     writeCheckpointEntry(path, entry, previous);
     console.log(JSON.stringify(frontierStatus(state, question), null, 2));
@@ -344,8 +381,8 @@ async function main([command, ...args]) {
     return;
   }
   if (command === 'finish' && args.length === 3) {
-    const { bundle, markdown, review } = finishCheckpoint(readCheckpoint(args[0], { full: true }), object(readJson(args[1]), 'report draft'));
-    publish(args[2], bundle, markdown, review);
+    const { bundle, markdown, review, views } = finishCheckpoint(readCheckpoint(args[0], { full: true }), object(readJson(args[1]), 'report draft'));
+    publish(args[2], bundle, markdown, review, views);
     return;
   }
   if (command === 'review-preview' && args.length === 2) {
@@ -362,14 +399,39 @@ async function main([command, ...args]) {
     console.log(json(planMonitoring(object(readJson(args[0]), 'monitor configuration'), args[0], readBundle, args[1])));
     return;
   }
+  if (command === 'monitor-run' && [1, 2].includes(args.length)) {
+    const { runWatch } = await import('./research-monitor.mjs');
+    console.log(json(await runWatch({ configPath: args[0], today: args[1] })));
+    return;
+  }
+  if (command === 'monitor-watch' && [1, 2].includes(args.length)) {
+    const { watchContinuously } = await import('./research-monitor.mjs');
+    await watchContinuously(...args);
+    return;
+  }
   if (command === 'lookup' && args.length === 2) {
     console.log(json(lookupResearch(collectResearch(args[0], readBundle), args[1])));
     return;
   }
-  if (command === 'export' && args.length === 2) {
+  if (command === 'topic' && args.length === 2) {
+    console.log(json(lookupTopics(collectResearch(args[0], readBundle), args[1])));
+    return;
+  }
+  if (command === 'trace' && args.length === 2) {
+    console.log(json(traceGraph(buildGraph(collectResearch(args[0], readBundle)), args[1])));
+    return;
+  }
+  if (command === 'channel-plan' && args.length >= 1) {
+    console.log(json(channelPlan(args[0], args.slice(1))));
+    return;
+  }
+  if (command === 'export' && [2, 3].includes(args.length)) {
     const graph = buildGraph(collectResearch(args[0], readBundle));
     const files = { 'knowledge-graph.json': json(graph) };
-    for (const field of ['sources', 'claims', 'events', 'relationships', 'observations', 'investigations']) {
+    const fields = ['sources', 'claims', 'entities', 'events', 'relationships', 'observations', 'investigations', 'gaps'];
+    const selected = args[2] === undefined ? fields : [...new Set(args[2].split(',').map((value) => value.trim()))];
+    for (const field of selected) {
+      if (!fields.includes(field)) throw new Error('Unknown export section ' + field);
       files[field + '.jsonl'] = graph[field].map((entry) => JSON.stringify(entry) + '\n').join('');
     }
     publishFiles(args[1], files, 'knowledge-graph.json');
@@ -395,9 +457,14 @@ async function main([command, ...args]) {
       '  review-plan <audit|update> <research.json> [since] [through]',
       '  review-preview <checkpoint-dir> <draft.json>',
       '  monitor-plan <watch.json> [today]',
+      '  monitor-run <watch.json> [today]',
+      '  monitor-watch <watch.json> [poll-seconds]',
       '  lookup <research-root> <query>',
-      '  export <research-root> <new-output-dir>',
-      '  discover <crossref|wayback> <query|DOI|URL> [date]',
+      '  topic <research-root> <topic>',
+      '  trace <research-root> <claim|entity|URL>',
+      '  export <research-root> <new-output-dir> [sections]',
+      '  channel-plan <topic> [channels...]',
+      '  discover <provider> <query|DOI|URL> [date|direction]',
       '  read <research.json>',
       '  save <draft.json> <new-output-dir>',
       '  continue <legacy-research.json> <update.json> <new-output-dir>',
@@ -417,7 +484,7 @@ async function main([command, ...args]) {
     plugin_version: pluginVersion(),
     ...validateResearch(research),
   };
-  publish(args.at(-1), bundle, renderReport(bundle, report));
+  publish(args.at(-1), bundle, renderReport(bundle, report).markdown);
 }
 
 try {
