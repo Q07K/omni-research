@@ -1,6 +1,6 @@
 # Exploration and checkpoints
 
-Use the same checkpoint directory throughout a run. `start` selects the first lead, `record` saves one round and selects the next, and `frontier` restores the latest recorded state in a fresh session. Its output includes prior searches and paths recorded in the current run. An interrupted round can be retried with the same `next_round`. Keep drafts outside the checkpoint directory.
+Use the same checkpoint directory throughout a run. `start` selects the first lead, `record` commits a round, and `frontier` restores the next decision in a fresh session. The default output includes the current lead, its last attempt, related evidence, and the latest changes. Use `frontier <checkpoint-dir> --full` to replay the committed history and look up other findings, source IDs, queries, or gaps. An uncommitted round can be retried with the same `next_round`.
 
 ## Start a run
 
@@ -13,14 +13,25 @@ node research-bundle.mjs start follow-up.json research/next-checkpoint research/
 {
   "question": "How did the standard change?",
   "scope": "Public records through 2026-12-10",
+  "budget": "standard",
+  "dimensions": ["Adoption", "Alternatives"],
   "leads": [
-    { "question": "What did the final vote establish?", "priority": "high", "reason": "The vote could date the standard's adoption." }
+    { "question": "What did the final vote establish?", "priority": "high", "reason": "The vote could date the standard's adoption.", "dimension": "Adoption" }
   ],
   "limits": { "max_rounds": 8, "max_searches": 16, "max_depth": 3, "low_gain_rounds": 3 }
 }
 ```
 
-Use `high` for questions that could establish, overturn, or materially qualify the answer. Use `normal` for relevant supporting questions. The example values for `limits` are the defaults. Roots have depth `0`. Use fewer rounds or searches when the user's budget is smaller. Live search runs in Codex. The script budgets recorded queries and rounds, including each query string in a batched call.
+Use `high` for questions that could establish, overturn, or materially qualify the answer. Use `normal` for relevant supporting questions. Pick planned dimensions that fit the question, and use them to mark leads. A child inherits its parent's planned dimension unless it names another. Roots have depth `0`.
+
+| Budget | Rounds | Recorded search queries | Depth |
+| --- | ---: | ---: | ---: |
+| `quick` | 4 | 8 | 2 |
+| `standard` | 8 | 16 | 3 |
+| `deep` | 20 | 50 | 5 |
+| `omni` | 50 | 150 | 8 |
+
+Omit `budget` for Standard. Each supplied `limits` field overrides its preset. The search budget governs recorded query strings, including individual strings in a batch. Codex is responsible for keeping actual calls within that budget.
 
 On continuation, omit the original `question`. An omitted `scope` inherits the previous scope. Use `leads` for new questions and `reopen_lead_ids` for blocked leads with a plausible new search path. Pending leads and known source IDs carry forward automatically. A saved schema 1 bundle's string gaps become root leads whose earlier discovery paths are unknown.
 
@@ -39,18 +50,34 @@ node research-bundle.mjs record research/standard-checkpoint round.json
   "visited_source_ids": ["S1"],
   "attempted_urls": [],
   "sources": [{ "id": "S1", "url": "https://example.org/vote", "title": "Vote minutes", "kind": "primary", "accessed_on": "2026-12-10" }],
-  "findings": [{ "text": "The committee adopted the standard by vote.", "source_ids": ["S1"] }],
+  "findings": [{ "text": "The committee adopted the standard by vote.", "source_ids": ["S1"], "relation": "new" }],
   "outcome": "resolved",
   "reason": "The minutes record the decision and cite an earlier proposal.",
-  "leads": [{ "question": "What alternatives did the proposal consider?", "priority": "normal", "reason": "The minutes mention an alternative timetable.", "discovered_from": ["S1"] }]
+  "resolution": { "finding_ids": ["F1"], "assessment": "answered", "reason": "The recorded decision states what the vote established." },
+  "leads": [{ "question": "What alternatives did the proposal consider?", "priority": "normal", "reason": "The minutes mention an alternative timetable.", "discovered_from": ["S1"], "dimension": "Alternatives" }]
 }
 ```
 
-- Copy `next_round` to `number` and `decision.next_lead_id` to `lead_id`. The script gives priority to `high` leads, then selects the least-attempted lead in discovery order. The same lead question can be promoted when new evidence makes it material.
+- Copy `next_round` to `number` and `decision.next_lead_id` to `lead_id`. The script ordinarily favors high-priority leads, then the least-attempted lead in discovery order. Every fourth round reserves a slot for an eligible lead still untried in this run. Unattempted planned dimensions take precedence in that slot, with normal priority preferred within the resulting pool. A rediscovered question keeps its lead ID, and `discoveries` records additional parent and source paths.
 - List newly inspected documents in `sources` using the [source format](research-format.md). List all inspected evidence for this round, including reused IDs, in `visited_source_ids`. List attempted but inaccessible pages in `attempted_urls`. Reuse the existing ID if the script detects the same source URL. URL comparison removes common tracking parameters and document fragments while preserving content-bearing query parameters and hash routes.
 - List actual query strings and use `[]` for rounds that follow a citation or inspect an existing source. To repeat a previously stalled inquiry within the same run, change the query or follow a source link.
 - Cite visited sources in each new `finding` and child lead. The script assigns IDs and depths to children. Use `[]` when there are no new sources, findings, or leads. Record `elapsed_ms` or `tokens` only if the host exposes measurements for this round.
-- Mark the lead `pending` if there is a remaining route, `resolved` when an existing or new finding backed by a source visited in this round answers it, `blocked` if access prevents progress, or `excluded` with a reason tied to the scope.
+- Mark the lead `pending` if there is a remaining route, `resolved` when evidence answers its question, `blocked` if access prevents progress, or `excluded` with a reason tied to the scope. For `resolved`, give `resolution.finding_ids`, `assessment: "answered"`, and a reason connecting the findings to the lead. Each finding must cite at least one source inspected this round. The researcher judges whether those sources answer the question.
+
+### Classify each finding
+
+Use the known finding IDs and compare the meaning, scope, and evidence before choosing a relation. Accepted findings receive sequential IDs beginning at `next_finding_id`. A later entry in the same round can refer to an earlier accepted entry. A corroboration names one supported finding. When evidence refines or contradicts several findings, include each relevant ID.
+
+| Relation | When to use it | Gain |
+| --- | --- | --- |
+| `new` | A materially new fact or claim | Claim novelty |
+| `duplicate` | The same claim and evidence, including a paraphrase | None |
+| `corroborates` | An existing claim with a newly verified independent basis | Evidence gain |
+| `contradicts` | Evidence that challenges a prior finding | Contradiction gain |
+| `relates` | A supported connection between at least two distinct findings | Relationship gain |
+| `refines` | Evidence that narrows an existing uncertainty or qualifies a finding | Uncertainty reduction |
+
+Give `corroborates` sources an `origin_url` that identifies their verified evidentiary basis. Use the same origin for copies, derivative accounts, or another rendering of one record. The script credits a corroboration only when its recorded origin has not already supported that claim. A duplicate or uncredited corroboration remains in the round history and consumes no finding ID. Add short verbatim `excerpts` when useful using `source_id`, `locator`, and `quote`. A resolved high-priority lead also counts toward lead resolution.
 
 ## Finish a run
 
@@ -68,8 +95,8 @@ The draft contains `summary`, optional `timeline` and `conflicts` additions, and
 | `blocked` | No pending leads and at least one blocked lead |
 | `round_budget` | The run consumed its allotted rounds |
 | `depth_limit` | The remaining pending leads exceed the depth limit |
-| `low_gain` | The configured number of consecutive rounds added no new finding text and no eligible high-priority lead remains |
+| `low_gain` | The configured number of consecutive rounds recorded no gain across the six metrics and no eligible high-priority or untried lead remains |
 | `search_budget` | The query budget is exhausted and the synthesis supplies a `search_limit` explanation for why the next lead requires a search |
 | `user_limit` | The synthesis supplies a `user_limit` explanation for an external time, source, or cost limit |
 
-Coverage counts describe the leads recorded in the investigation. New findings are counted by normalized wording, so assess substantive novelty and independence against the sources. The output `research.json` uses schema 2 and contains `exploration.leads` and `exploration.runs` with run genealogy, rounds, source and query history, usage, coverage, and stop decisions. The previous snapshot and the checkpoint directory remain available. The script reads schema 1 through `read` and `start`, in addition to supporting the original `save` and `continue` commands for schema 1 integrations.
+Lead status counts describe recorded leads. Dimension progress reports whether at least one lead in each planned dimension recorded a search or source attempt in the current run. The checkpoint uses a replaceable latest-state snapshot for normal recording. `finish` replays committed rounds and writes the complete exploration history. Use the [workflow reference](research-workflows.md) for parallel rounds, provider attempts, and review evidence in schema 4. `read` and `start` also support schemas 1–3 and replay older rounds with their original policy. The original `save` and `continue` commands remain available for schema 1 integrations.

@@ -15,11 +15,16 @@ $entries = [ordered]@{
     'CONTRIBUTING.md' = 'CONTRIBUTING.md'
     'examples/si-kilogram/research.json' = 'examples/si-kilogram/research.json'
     'examples/si-kilogram/report.md' = 'examples/si-kilogram/report.md'
+    'examples/si-kilogram-frontier/research.json' = 'examples/si-kilogram-frontier/research.json'
+    'examples/si-kilogram-frontier/report.md' = 'examples/si-kilogram-frontier/report.md'
     'scripts/install-pilot.mjs' = 'scripts/install-pilot.mjs'
     'tests/research-bundle.test.mjs' = 'tests/research-bundle.test.mjs'
+    'tests/research-workflows.test.mjs' = 'tests/research-workflows.test.mjs'
     'tests/research-evaluation.mjs' = 'tests/research-evaluation.mjs'
+    'tests/research-evaluation-run.mjs' = 'tests/research-evaluation-run.mjs'
     'tests/research-evaluation.test.mjs' = 'tests/research-evaluation.test.mjs'
     'tests/research-evaluation-cases.json' = 'tests/research-evaluation-cases.json'
+    'tests/research-evaluation-results.md' = 'tests/research-evaluation-results.md'
     'tests/CASE_MATRIX.md' = 'tests/CASE_MATRIX.md'
 }
 

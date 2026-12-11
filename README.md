@@ -4,22 +4,22 @@
 
 [한국어](README.ko.md)
 
-**Release `v0.2.0`**
+**Release `v0.3.0`**
 
 Omni Research is a standalone Codex plugin for following leads across the public web. It records what you found, which sources support it, what changed over time, and what you can investigate next. A fresh Codex session can continue from the saved data.
 
 ## Install from the GitHub marketplace
 
-You need Git, Codex CLI, and Node.js 18 or later. The commands install `v0.2.0` and were verified with Codex CLI `0.170.0`.
+You need Git, Codex CLI, and Node.js 18 or later. The commands install `v0.3.0`.
 
 ```sh
-codex plugin marketplace add Q07K/omni-research --ref v0.2.0
+codex plugin marketplace add Q07K/omni-research --ref v0.3.0
 codex plugin add omni-research@omni-research-marketplace
 ```
 
 Open a new Codex chat with web search enabled. In the CLI, start it with `codex --search`. Select the Omni Research skill or begin a prompt with `$omni-research`.
 
-In the Codex app, select **Add plugin marketplace**, enter `Q07K/omni-research` as the source and `v0.2.0` as the Git ref, then install **Omni Research** from that marketplace. [Adding a marketplace in Codex](https://github.com/openai/community-plugins#add-it-to-codex)
+In the Codex app, select **Add plugin marketplace**, enter `Q07K/omni-research` as the source and `v0.3.0` as the Git ref, then install **Omni Research** from that marketplace. [Adding a marketplace in Codex](https://github.com/openai/community-plugins#add-it-to-codex)
 
 Installation enables the plugin in your local Codex user settings. To use it only in a particular project, disable it in your user settings and enable it in that trusted project's `.codex/config.toml` using `[plugins."omni-research@omni-research-marketplace"]` with `enabled = true`. [Project settings](https://developers.openai.com/plugins/build/plugins#enable-or-disable-a-plugin-for-a-repo)
 
@@ -30,7 +30,11 @@ Installation enables the plugin in your local Codex user settings. To use it onl
 | `report.md` | Read the findings, cited sources, timeline, conflicting evidence, open leads, and why the pass ended. |
 | `research.json` | Continue in a fresh session. It stores the question, source IDs, findings, events, open leads, and the plugin and schema versions. |
 
-Version `v0.2.0` tracks which source surfaced each new lead, selects the next lead, and saves each round's searches, findings, and decision in a checkpoint directory. Give Codex that directory to resume an interrupted run, or give it a completed `research.json` to start a follow-up. New results use schema 2, and schema 1 results from `v0.1.0` can still be continued. [Exploration and checkpoints](plugins/omni-research/skills/omni-research/references/research-frontier.md)
+Since `v0.2.0`, Omni Research tracks which sources surfaced each lead and saves each round's searches, findings, and decision. Give Codex the checkpoint directory to resume an interrupted run, or give it a completed `research.json` to start a follow-up. A saved `v0.2.0` example shows three rounds of SI kilogram research, a follow-up lead, and the stop reason. [Report](examples/si-kilogram-frontier/report.md) · [Schema 2 JSON](examples/si-kilogram-frontier/research.json)
+
+Version `v0.3.0` reserves rounds for untried leads and records evidence for resolved leads. Audit checks gaps, source independence, and counterevidence. Update compares newly published material, older material found late, and changed passages, then links changes to earlier findings. Both workflows save `review.json`. [Research workflows](plugins/omni-research/skills/omni-research/references/research-workflows.md)
+
+Omni Research supports Crossref and Wayback discovery, batched independent searches, cross-investigation evidence reuse and export, and updates triggered by a scheduled Codex task. The new workflows save schema 4 and can continue from schemas 1–3. [Workflow reference](plugins/omni-research/skills/omni-research/references/research-workflows.md)
 
 The JSON can drive a timeline or an evidence diagram. This diagram shows a subset of the actual pilot result ([report](examples/si-kilogram/report.md) · [JSON](examples/si-kilogram/research.json)). The first session inspected four sources. The follow-up session read the saved investigation, added two sources, and cited an existing source alongside a new one.
 

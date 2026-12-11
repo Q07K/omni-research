@@ -35,4 +35,4 @@ Supply the current `summary`, complete remaining `gaps`, and this pass's `stop_r
 
 ## Saved versions
 
-The script adds the integer `schema_version` for data format compatibility and records `plugin_version` from the installed manifest. `read` and `continue` validate the format version irrespective of which version of the plugin produced a bundle. Drafts omit both fields. The `report` object is draft-only metadata and is not written to `research.json`.
+The script adds the integer `schema_version` for data format compatibility and records `plugin_version` from the installed manifest. `read` and `start` accept schemas 1–4. Use `continue` for schema 1 integrations. Schema 4 preserves parallel batches, source-route attempts, or [extended evidence and review metadata](research-workflows.md). Drafts omit both version fields. The `report` object supplies rendering metadata for Markdown.

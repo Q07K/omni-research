@@ -1,0 +1,368 @@
+{
+  "schema_version": 2,
+  "plugin_version": "0.2.0",
+  "question": "SI 킬로그램의 정의와 질량 표준의 보급 방식은 재정의 이후 어떻게 바뀌었나요?",
+  "scope": "2026년 3월 31일까지 공개된 국제도량형총회와 국제도량형국 문서",
+  "summary": "킬로그램은 2019년 5월 20일부터 플랑크 상수의 고정값으로 정의됩니다. 국제킬로그램원기에 연결돼 있던 기존 교정의 질량값은 유지됐고, 표준불확도에는 10 µg 성분이 반영됐습니다. 이후 키블 저울과 X선 결정밀도법 등의 독립 실현을 국제 비교해 합의값으로 질량 척도를 보급했습니다.",
+  "sources": [
+    {
+      "id": "S1",
+      "url": "https://www.bipm.org/en/committees/cg/cgpm/26-2018/resolution-1",
+      "title": "제26차 국제도량형총회 결의 1",
+      "kind": "primary",
+      "accessed_on": "2026-12-11",
+      "published_on": "2018"
+    },
+    {
+      "id": "S2",
+      "url": "https://www.bipm.org/documents/20126/41489673/BIPM_Note-on-kilogram-redefinition.pdf/c31fcf10-ce68-0b2e-13e2-ebf62b34b74b",
+      "title": "BIPM 질량 교정 불확도 안내",
+      "kind": "primary",
+      "accessed_on": "2026-12-11"
+    },
+    {
+      "id": "S3",
+      "url": "https://www.bipm.org/documents/20126/41489673/CCM_Note-on-dissemination-after-redefinition.pdf/3743d0d0-d8cc-325c-3219-547a6ea47a47",
+      "title": "CCM 킬로그램 재정의 이후 보급 절차",
+      "kind": "primary",
+      "accessed_on": "2026-12-11",
+      "published_on": "2019-05"
+    },
+    {
+      "id": "S4",
+      "url": "https://www.bipm.org/en/physical-metrology-department/kilogram-realization",
+      "title": "BIPM 킬로그램 실현 방법",
+      "kind": "primary",
+      "accessed_on": "2026-12-11"
+    },
+    {
+      "id": "S5",
+      "url": "https://www.bipm.org/en/-/2025-02-24-third-consensus-value-of-the-kilogram-to-be-implemented-1",
+      "title": "BIPM 제3차 킬로그램 합의값 시행 공지",
+      "kind": "primary",
+      "accessed_on": "2026-12-11",
+      "published_on": "2026-02-24"
+    },
+    {
+      "id": "S6",
+      "url": "https://www.bipm.org/documents/20126/286252520/Report%2Bon%2Bthe%2BCalculation%2Bof%2Bthe%2BConsensus%2BValue%2B2026/d842a06e-2fbb-0175-c004-84a9968f41b1#page=9",
+      "title": "CCM 2026년 킬로그램 합의값 산출 보고서",
+      "kind": "primary",
+      "accessed_on": "2026-12-11",
+      "published_on": "2026"
+    }
+  ],
+  "findings": [
+    {
+      "text": "제26차 국제도량형총회가 2018년에 채택한 새 SI는 2019년 5월 20일 시행됐습니다. 킬로그램은 플랑크 상수의 값 6.62607015 × 10⁻³⁴ J·s를 고정해 정의합니다.",
+      "source_ids": [
+        "S1"
+      ]
+    },
+    {
+      "text": "시행 직후에도 국가측정표준기관은 원기에 연결된 표준을 사용했습니다. 기존 성적서의 질량값은 유효했고, 1 kg 원기의 표준불확도 10 µg은 기존 불확도와 제곱합의 제곱근으로 합성했습니다.",
+      "source_ids": [
+        "S1",
+        "S2",
+        "S3"
+      ]
+    },
+    {
+      "text": "키블 저울은 물체에 작용하는 중력과 전자기력을 연결해 질량을 실현합니다. X선 결정밀도법은 규소 단결정 구의 원자 수를 바탕으로 질량을 산출합니다. 이렇게 독립적으로 얻은 측정값을 국제 비교해 질량 표준의 보급에 이용합니다.",
+      "source_ids": [
+        "S3",
+        "S4",
+        "S5"
+      ]
+    },
+    {
+      "text": "2026년 3월 1일부터 적용된 제3차 합의값은 BIPM이 유지한 종전 원기 기준 질량 척도에 대한 1 kg − 12 µg 보정이며 표준불확도는 20 µg입니다.",
+      "source_ids": [
+        "S5",
+        "S6"
+      ]
+    }
+  ],
+  "timeline": [
+    {
+      "text": "플랑크 상수 기반 정의를 시행했습니다.",
+      "source_ids": [
+        "S1"
+      ],
+      "date": "2019-05-20"
+    },
+    {
+      "text": "제3차 합의값을 국제 질량 표준 보급에 적용했습니다.",
+      "source_ids": [
+        "S5",
+        "S6"
+      ],
+      "date": "2026-03-01"
+    }
+  ],
+  "conflicts": [],
+  "gaps": [
+    "개별 국가측정표준기관은 제3차 합의값을 교정성적서에 언제 반영했나요?"
+  ],
+  "stop_reason": "세 회차 안에서 정의, 전환기 교정, 국제 보급을 확인했습니다. 개별 국가측정표준기관의 반영 시점은 후속 단서로 남겼습니다.",
+  "exploration": {
+    "base_source_count": 0,
+    "base_finding_count": 0,
+    "runs": [
+      {
+        "id": "5395acbd-755d-4937-9c0a-4d1225727d26",
+        "parent_run_id": null,
+        "started_at": "2026-12-10T16:27:02.693Z",
+        "scope": "2026년 3월 31일까지 공개된 국제도량형총회와 국제도량형국 문서",
+        "roots": [
+          {
+            "question": "무엇을 기준으로 킬로그램을 정의하며, 언제 바뀌었나요?",
+            "priority": "high",
+            "reason": "재정의의 공식 시점과 문구를 확인합니다."
+          },
+          {
+            "question": "새 정의로부터 질량 표준을 어떻게 실현하고 보급하나요?",
+            "priority": "normal",
+            "reason": "측정 방법과 교정의 연결을 확인합니다."
+          }
+        ],
+        "reopen_lead_ids": [],
+        "limits": {
+          "max_rounds": 3,
+          "max_searches": 5,
+          "max_depth": 3,
+          "low_gain_rounds": 3
+        },
+        "rounds": [
+          {
+            "number": 1,
+            "lead_id": "L1",
+            "recorded_at": "2026-12-10T16:27:19.350Z",
+            "queries": [
+              "BIPM CGPM 26 2018 resolution 1 effective 20 May 2019 kilogram 10^-8 IPK"
+            ],
+            "visited_source_ids": [
+              "S1"
+            ],
+            "attempted_urls": [],
+            "sources": [
+              {
+                "id": "S1",
+                "url": "https://www.bipm.org/en/committees/cg/cgpm/26-2018/resolution-1",
+                "title": "제26차 국제도량형총회 결의 1",
+                "kind": "primary",
+                "accessed_on": "2026-12-11",
+                "published_on": "2018"
+              }
+            ],
+            "findings": [
+              {
+                "text": "제26차 국제도량형총회가 2018년에 채택한 새 SI는 2019년 5월 20일 시행됐습니다. 킬로그램은 플랑크 상수의 값 6.62607015 × 10⁻³⁴ J·s를 고정해 정의합니다.",
+                "source_ids": [
+                  "S1"
+                ]
+              }
+            ],
+            "leads": [
+              {
+                "question": "정의가 바뀐 직후 국제킬로그램원기에 연결된 기존 교정은 어떻게 처리됐나요?",
+                "priority": "high",
+                "reason": "결의 부록에서 국제킬로그램원기에 새로운 상대 표준불확도를 부여합니다.",
+                "discovered_from": [
+                  "S1"
+                ]
+              }
+            ],
+            "outcome": "resolved",
+            "reason": "총회 결의에서 새 정의와 시행일을 확인했습니다.",
+            "new_findings": 1
+          },
+          {
+            "number": 2,
+            "lead_id": "L3",
+            "recorded_at": "2026-12-10T16:28:13.684Z",
+            "queries": [],
+            "visited_source_ids": [
+              "S1",
+              "S2",
+              "S3"
+            ],
+            "attempted_urls": [],
+            "sources": [
+              {
+                "id": "S2",
+                "url": "https://www.bipm.org/documents/20126/41489673/BIPM_Note-on-kilogram-redefinition.pdf/c31fcf10-ce68-0b2e-13e2-ebf62b34b74b",
+                "title": "BIPM 질량 교정 불확도 안내",
+                "kind": "primary",
+                "accessed_on": "2026-12-11"
+              },
+              {
+                "id": "S3",
+                "url": "https://www.bipm.org/documents/20126/41489673/CCM_Note-on-dissemination-after-redefinition.pdf/3743d0d0-d8cc-325c-3219-547a6ea47a47",
+                "title": "CCM 킬로그램 재정의 이후 보급 절차",
+                "kind": "primary",
+                "accessed_on": "2026-12-11",
+                "published_on": "2019-05"
+              }
+            ],
+            "findings": [
+              {
+                "text": "시행 직후에도 국가측정표준기관은 원기에 연결된 표준을 사용했습니다. 기존 성적서의 질량값은 유효했고, 1 kg 원기의 표준불확도 10 µg은 기존 불확도와 제곱합의 제곱근으로 합성했습니다.",
+                "source_ids": [
+                  "S1",
+                  "S2",
+                  "S3"
+                ]
+              }
+            ],
+            "leads": [],
+            "outcome": "resolved",
+            "reason": "교정 안내와 CCM 보급 절차에서 기존 성적서와 불확도 처리를 확인했습니다.",
+            "new_findings": 1
+          },
+          {
+            "number": 3,
+            "lead_id": "L2",
+            "recorded_at": "2026-12-10T16:28:45.273Z",
+            "queries": [
+              "site:bipm.org kilogram realization Kibble balance silicon XRCD third consensus value 1 March 2026 12 micrograms"
+            ],
+            "visited_source_ids": [
+              "S3",
+              "S4",
+              "S5",
+              "S6"
+            ],
+            "attempted_urls": [],
+            "sources": [
+              {
+                "id": "S4",
+                "url": "https://www.bipm.org/en/physical-metrology-department/kilogram-realization",
+                "title": "BIPM 킬로그램 실현 방법",
+                "kind": "primary",
+                "accessed_on": "2026-12-11"
+              },
+              {
+                "id": "S5",
+                "url": "https://www.bipm.org/en/-/2025-02-24-third-consensus-value-of-the-kilogram-to-be-implemented-1",
+                "title": "BIPM 제3차 킬로그램 합의값 시행 공지",
+                "kind": "primary",
+                "accessed_on": "2026-12-11",
+                "published_on": "2026-02-24"
+              },
+              {
+                "id": "S6",
+                "url": "https://www.bipm.org/documents/20126/286252520/Report%2Bon%2Bthe%2BCalculation%2Bof%2Bthe%2BConsensus%2BValue%2B2026/d842a06e-2fbb-0175-c004-84a9968f41b1#page=9",
+                "title": "CCM 2026년 킬로그램 합의값 산출 보고서",
+                "kind": "primary",
+                "accessed_on": "2026-12-11",
+                "published_on": "2026"
+              }
+            ],
+            "findings": [
+              {
+                "text": "키블 저울은 물체에 작용하는 중력과 전자기력을 연결해 질량을 실현합니다. X선 결정밀도법은 규소 단결정 구의 원자 수를 바탕으로 질량을 산출합니다. 이렇게 독립적으로 얻은 측정값을 국제 비교해 질량 표준의 보급에 이용합니다.",
+                "source_ids": [
+                  "S3",
+                  "S4",
+                  "S5"
+                ]
+              },
+              {
+                "text": "2026년 3월 1일부터 적용된 제3차 합의값은 BIPM이 유지한 종전 원기 기준 질량 척도에 대한 1 kg − 12 µg 보정이며 표준불확도는 20 µg입니다.",
+                "source_ids": [
+                  "S5",
+                  "S6"
+                ]
+              }
+            ],
+            "leads": [
+              {
+                "question": "개별 국가측정표준기관은 제3차 합의값을 교정성적서에 언제 반영했나요?",
+                "priority": "normal",
+                "reason": "BIPM 시행 공지는 국제 시행일을 제시합니다. 기관별 적용은 해당 기관의 기록에서 확인할 수 있습니다.",
+                "discovered_from": [
+                  "S5"
+                ]
+              }
+            ],
+            "outcome": "resolved",
+            "reason": "BIPM 실현 자료와 CCM 비교·합의값 보고서로 실현과 보급을 확인했습니다.",
+            "new_findings": 2
+          }
+        ],
+        "close": {
+          "stop_reason": "세 회차 안에서 정의, 전환기 교정, 국제 보급을 확인했습니다. 개별 국가측정표준기관의 반영 시점은 후속 단서로 남겼습니다."
+        },
+        "decision": {
+          "remaining_searches": 3,
+          "stop_kind": "round_budget"
+        },
+        "usage": {
+          "rounds": 3,
+          "searches": 2,
+          "new_findings": 4,
+          "low_gain_streak": 0,
+          "inspected_sources": 6,
+          "reused_sources": 0
+        },
+        "coverage": {
+          "pending": 1,
+          "resolved": 3,
+          "blocked": 0,
+          "excluded": 0
+        }
+      }
+    ],
+    "leads": [
+      {
+        "question": "무엇을 기준으로 킬로그램을 정의하며, 언제 바뀌었나요?",
+        "priority": "high",
+        "reason": "재정의의 공식 시점과 문구를 확인합니다.",
+        "id": "L1",
+        "parent_lead_id": null,
+        "discovered_from": [],
+        "depth": 0,
+        "status": "resolved",
+        "discovered_at": "2026-12-10T16:27:02.693Z"
+      },
+      {
+        "question": "새 정의로부터 질량 표준을 어떻게 실현하고 보급하나요?",
+        "priority": "normal",
+        "reason": "측정 방법과 교정의 연결을 확인합니다.",
+        "id": "L2",
+        "parent_lead_id": null,
+        "discovered_from": [],
+        "depth": 0,
+        "status": "resolved",
+        "discovered_at": "2026-12-10T16:27:02.693Z"
+      },
+      {
+        "question": "정의가 바뀐 직후 국제킬로그램원기에 연결된 기존 교정은 어떻게 처리됐나요?",
+        "priority": "high",
+        "reason": "결의 부록에서 국제킬로그램원기에 새로운 상대 표준불확도를 부여합니다.",
+        "discovered_from": [
+          "S1"
+        ],
+        "id": "L3",
+        "parent_lead_id": "L1",
+        "depth": 1,
+        "status": "resolved",
+        "discovered_at": "2026-12-10T16:27:19.350Z"
+      },
+      {
+        "question": "개별 국가측정표준기관은 제3차 합의값을 교정성적서에 언제 반영했나요?",
+        "priority": "normal",
+        "reason": "BIPM 시행 공지는 국제 시행일을 제시합니다. 기관별 적용은 해당 기관의 기록에서 확인할 수 있습니다.",
+        "discovered_from": [
+          "S5"
+        ],
+        "id": "L4",
+        "parent_lead_id": "L2",
+        "depth": 1,
+        "status": "pending",
+        "discovered_at": "2026-12-10T16:28:45.273Z"
+      }
+    ]
+  }
+}
