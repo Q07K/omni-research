@@ -19,7 +19,7 @@ export function list(value, field) {
   return value;
 }
 
-function date(value, field, partial = false) {
+export function date(value, field, partial = false) {
   const input = text(value, field);
   const pattern = partial ? /^\d{4}(?:-\d{2}(?:-\d{2})?)?$/ : /^\d{4}-\d{2}-\d{2}$/;
   if (!pattern.test(input)) throw new Error(`${field} must be an ISO date`);
@@ -46,6 +46,15 @@ export function webUrl(value, field) {
   return url;
 }
 
+export function urlKey(value) {
+  const url = new URL(value);
+  if (!/^#(?:\/|!)/.test(url.hash)) url.hash = '';
+  for (const name of new Set(url.searchParams.keys())) {
+    if (/^(?:utm_|fbclid$|gclid$)/i.test(name)) url.searchParams.delete(name);
+  }
+  return url.href;
+}
+
 export function source(value, index) {
   const field = `sources[${index}]`;
   const input = object(value, field);
@@ -63,6 +72,7 @@ export function source(value, index) {
     accessed_on: date(input.accessed_on, `${field}.accessed_on`),
   };
   if (input.published_on !== undefined) normalized.published_on = date(input.published_on, `${field}.published_on`, true);
+  if (input.origin_url !== undefined) normalized.origin_url = webUrl(input.origin_url, `${field}.origin_url`).href;
   return normalized;
 }
 
