@@ -239,7 +239,7 @@ test('reserves and replays four independent branches under one search budget', (
   const path = join(root, 'parallel');
   const dimensions = ['record', 'independent', 'counterevidence', 'history'];
   command('start', write(root, 'plan.json', {
-    question, scope, dimensions, parallelism: 4,
+    question, scope, dimensions, parallelism: 4, discovery: false,
     leads: dimensions.map((name) => lead('Inspect ' + name, name)),
     limits: { max_rounds: 4, max_searches: 6 },
   }), path);
