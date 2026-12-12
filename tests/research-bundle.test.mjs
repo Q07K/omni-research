@@ -267,9 +267,10 @@ test('tracks claim relationships, independent evidence and converging lead paths
   });
   assert.equal(recorded.changes.findings.length, 4);
   assert.equal(recorded.usage.low_gain_streak, 0);
-  assert.equal(recorded.current_lead.id, 'L3');
-  assert.deepEqual(recorded.current_lead.discoveries.map(({ parent_lead_id }) => parent_lead_id), ['L2', 'L1']);
-  assert.deepEqual(recorded.current_lead.discovered_from, ['S1', 'S3']);
+  assert.equal(recorded.current_lead.dimension, 'Unvisited');
+  const converged = jsonResult('frontier', checkpoint, '--full').leads.find(({ question }) => question === firstRound.leads[0].question);
+  assert.deepEqual(converged.discoveries.map(({ parent_lead_id }) => parent_lead_id), ['L2', 'L1']);
+  assert.deepEqual(converged.discovered_from, ['S1', 'S3']);
   assert.deepEqual(recorded.dimensions.map(({ attempted }) => attempted), [true, true, false]);
   assert.equal(recorded.findings, undefined);
   assert.deepEqual(recorded, jsonResult('frontier', checkpoint));
@@ -321,6 +322,117 @@ const firstRound = {
   resolution: { finding_ids: ['F1'], assessment: 'answered', reason: 'The first draft credits the working group.' },
   leads: [{ question: 'What did the committee vote on?', priority: 'high', reason: 'The draft cites a vote.', discovered_from: ['S1'] }],
 };
+
+test('first pass fills a missing dimension, challenges a claim and follows a new source trail', (t) => {
+  const root = workspace(t);
+  const path = join(root, 'checkpoint');
+  const record = (draft) => jsonResult('record', path, writeDraft(root, 'draft.json', draft));
+  const start = jsonResult('start', writeDraft(root, 'plan.json', {
+    ...plan, dimensions: ['Origin', 'Alternatives'], budget: 'omni',
+    leads: [{ ...plan.leads[1], dimension: 'Origin' }],
+  }), path);
+  assert.equal(start.decision.max_searches, 147);
+  const second = record({ ...firstRound, lead_id: 'L1', leads: [] });
+  assert.equal(second.decision.remaining_searches, 149);
+  assert.equal(second.current_lead.dimension, 'Alternatives');
+  assert.match(run('finish', path, writeDraft(root, 'early.json', { summary: 'Incomplete' }), join(root, 'early')).stderr, /next lead/);
+  const challenge = record({
+    number: 2, lead_id: 'L2', queries: ['rejected proposals'], visited_source_ids: [], sources: [], findings: [], leads: [],
+    outcome: 'blocked', reason: 'The archive is closed.',
+  });
+  assert.equal(challenge.discovery.probe, 'counterevidence');
+  assert.equal(challenge.discovery.candidates[0].known_origins, 1);
+  assert.deepEqual(challenge.discovery.previous_queries, ['standard draft minutes', 'rejected proposals']);
+  const draft = {
+    number: 3, lead_id: 'L3', queries: ['appeal against draft authorship'], sources: [
+      { ...original.sources[0], url: 'https://appeals.example.com/decision', id: 'S2' },
+    ], visited_source_ids: ['S2'],
+    findings: [{ text: 'The authorship was disputed.', source_ids: ['S2'], relation: 'contradicts', related_finding_ids: ['F1'] }],
+    outcome: 'resolved', reason: 'Found the appeal.', resolution: { finding_ids: ['F2'], assessment: 'answered', reason: 'The appeal disputes authorship.' },
+    leads: [{ ...firstRound.leads[0], dimension: 'Appeals', discovered_from: ['S2'] }],
+  };
+  assert.match(run('record', path, writeDraft(root, 'missing.json', draft)).stderr, /round.probe/);
+  const probe = { question: 'Did anyone dispute the attribution?', expected_record: 'Appeal ruling', impact: 'Authorship is contested.', finding_ids: ['F1'] };
+  assert.match(run('record', path, writeDraft(root, 'bad.json', { ...draft, probe: { ...probe, finding_ids: ['F2'] } })).stderr, /prior finding/);
+  const next = record({ ...draft, probe });
+  assert.equal(next.discovery.probe, 'missing_record');
+  assert.equal(next.discovery.candidates.find(({ finding_id }) => finding_id === 'F1').challenged, true);
+  assert.equal(next.dimensions.at(-1).dimension, 'Appeals');
+  writeFileSync(join(path, 'latest.json'), '{}');
+  assert.deepEqual(jsonResult('frontier', path), next);
+  const expanded = record({
+    number: 4, lead_id: 'L4', queries: ['secretariat filing register'], visited_source_ids: [],
+    sources: [], leads: [], findings: [], outcome: 'blocked', reason: 'Register unavailable.',
+    probe: { question: 'Who registered the appeal?', expected_record: 'Filing register', finding_ids: ['F2'], impact: 'Standing remains uncertain.' },
+  });
+  assert.equal(expanded.current_lead.dimension, 'Appeals');
+  const saved = jsonResult('finish', path, writeDraft(root, 'finish.json', {
+    summary: 'The published attribution is disputed.', user_limit: 'Time reached.',
+  }), join(root, 'output'));
+  const result = jsonResult('read', saved.research);
+  assert.equal(result.schema_version, 6);
+  assert.equal(result.exploration.runs[0].rounds[2].probe.impact, probe.impact);
+  const report = readFileSync(saved.report, 'utf8');
+  assert.match(report, /Did anyone dispute the attribution\?\*\* Authorship is contested\. \[S2\]/);
+  assert.doesNotMatch(report, /Standing remains uncertain/);
+  assert.ok(result.gaps.includes(firstRound.leads[0].question));
+  const follow = join(root, 'follow');
+  jsonResult('start', writeDraft(root, 'follow.json', {}), follow, saved.research);
+  const resumed = jsonResult('finish', follow, join(root, 'finish.json'), join(root, 'resumed'));
+  assert.equal(jsonResult('read', resumed.research).schema_version, 6);
+  assert.match(run('read', writeDraft(root, 'downgrade.json', { ...result, schema_version: 5 })).stderr, /schema 6/);
+});
+
+test('budget reservations protect both probes across sequential and parallel rounds', (t) => {
+  const root = workspace(t);
+  const path = join(root, 'checkpoint');
+  const options = { ...plan, dimensions: ['Origins', 'Adoption'], leads: [], limits: { max_rounds: 4, max_searches: 5 } };
+  const start = jsonResult('start', writeDraft(root, 'plan.json', options), path);
+  assert.equal(start.decision.max_searches, 2);
+  const tooMany = { ...firstRound, lead_id: 'L1', queries: ['one', 'two', 'three'] };
+  assert.match(run('record', path, writeDraft(root, 'bad.json', tooMany)).stderr, /reserved search budget/);
+  const { slots } = jsonResult('batch', path);
+  assert.deepEqual(slots.map(({ max_searches }) => max_searches), [2, 1]);
+  const drafts = slots.map(({ number, lead_id }) => ({
+    number, lead_id, queries: [lead_id], visited_source_ids: [], sources: [], findings: [], leads: [],
+    outcome: 'pending', reason: 'No useful results yet.',
+  }));
+  const next = jsonResult('record-batch', path, writeDraft(root, 'batch.json', drafts));
+  assert.equal(next.discovery.probe, 'counterevidence');
+  assert.equal(next.decision.max_searches, 2);
+  assert.deepEqual(next.discovery.candidates, []);
+  assert.deepEqual(jsonResult('batch', path).slots, []);
+  assert.deepEqual(jsonResult('frontier', path, '--full').discovery, next.discovery);
+});
+
+test('exclusions and exhausted searches do not count as investigated perspectives', (t) => {
+  const root = workspace(t);
+  const path = join(root, 'checkpoint');
+  const options = {
+    ...plan, dimensions: ['Origin', 'Costs'], leads: [{ ...plan.leads[1], dimension: 'Origin' }],
+    limits: { max_searches: 1 }, probes: { counterevidence: 'Who disputed authorship?', missing_record: 'Which register could settle it?' },
+  };
+  jsonResult('start', writeDraft(root, 'plan.json', options), path);
+  jsonResult('record', path, writeDraft(root, 'first.json', { ...firstRound, lead_id: 'L1', leads: [] }));
+  const status = jsonResult('record', path, writeDraft(root, 'excluded.json', {
+    number: 2, lead_id: 'L2', queries: [], visited_source_ids: [], sources: [], findings: [], leads: [],
+    outcome: 'excluded', reason: 'The user limited the question to authorship.',
+  }));
+  assert.equal(status.dimensions[1].attempted, false);
+  assert.equal(status.decision.max_searches, 0);
+  assert.equal(status.current_lead.question, options.probes.counterevidence);
+  const retry = run('record', path, writeDraft(root, 'stale.json', {
+    ...firstRound, number: 3, lead_id: 'L3', queries: [], sources: [], findings: [], leads: [],
+    probe: { question: options.probes.counterevidence, finding_ids: ['F1'], expected_record: 'Appeal', impact: 'Unknown.' },
+  }));
+  assert.match(retry.stderr, /new search, source or route/);
+  const saved = jsonResult('finish', path, writeDraft(root, 'end.json', {
+    summary: 'Only the draft is available.', search_limit: 'A new archive query is needed.',
+  }), join(root, 'report'));
+  const bundle = jsonResult('read', saved.research);
+  assert.deepEqual(bundle.gaps, Object.values(options.probes));
+  assert.equal(bundle.exploration.runs[0].decision.stop_kind, 'search_budget');
+});
 
 test('checkpoints a prioritized discovery, publishes its trace and continues without dropping open leads', (t) => {
   const root = workspace(t);

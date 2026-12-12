@@ -4,22 +4,28 @@
 
 [English](README.md)
 
-**공개 버전 `v0.4.0`**
+**공개 버전 `v0.5.0`**
 
-Omni Research는 공개 웹 자료에서 단서를 따라가는 독립형 Codex 플러그인입니다. 무엇을 발견했는지, 어떤 출처가 뒷받침하는지, 시간이 지나며 무엇이 바뀌었는지, 다음에 어떤 질문을 확인할지 기록합니다. 새 Codex 세션에서도 저장한 결과를 이어 쓸 수 있습니다.
+여러 관점이 필요한 질문은 독립 조사자 두 명에게 병렬로 맡길 수 있습니다. 조사자마다 별도 Codex 세션을 열고 전체 검색 예산을 나눠 씁니다. 총괄 조사자는 같은 원문을 인용한 자료를 묶고 의견이 갈리는 지점을 추가로 확인해 보고서 한 편으로 정리합니다. 조사자 세션마다 Codex 사용량이 발생합니다. [병렬 조사 사용법](plugins/omni-research/skills/omni-research/references/research-team.md)
+
+> $omni-research HTTP/3을 조사자 두 명이 병렬로 조사해 줘. 표준과 실제 배포 환경의 측정 결과를 비교하고 성능이 기대에 못 미치는 조건까지 확인해 줘.
+
+Omni Research는 공개 웹 자료에서 단서를 따라가는 독립형 Codex 플러그인입니다. 첫 조사에서 잠정 결론을 바꿀 만한 반례와 놓치기 쉬운 원자료를 찾고, 추가로 확인한 내용이 답에 어떤 영향을 주는지 출처와 함께 보여 줍니다.
+
+Omni Research는 조사 계획에서 빠진 질문을 보완하고, 반례와 원자료를 확인할 검색 예산을 남깁니다. 조사 중 처음 발견한 주제도 같은 요청 안에서 추적할 수 있습니다. 한도에 걸린 질문은 보고서에 남습니다. 새 탐색 결과는 형식 6으로 저장하며 기존 형식 1~5도 읽습니다. [첫 조사 절차](plugins/omni-research/skills/omni-research/references/research-frontier.md#first-pass-discovery)
 
 ## GitHub 마켓플레이스에서 설치
 
-Git, Codex CLI, Node.js 18 이상이 필요합니다. 아래 명령은 `v0.4.0`을 설치합니다.
+Git, Codex CLI, Node.js 18 이상이 필요합니다. 아래 명령은 `v0.5.0`을 설치합니다.
 
 ```sh
-codex plugin marketplace add Q07K/omni-research --ref v0.4.0
+codex plugin marketplace add Q07K/omni-research --ref v0.5.0
 codex plugin add omni-research@omni-research-marketplace
 ```
 
 웹 검색을 켠 새 Codex 채팅을 시작합니다. CLI에서는 `codex --search`를 실행합니다. Omni Research 스킬을 선택하거나 프롬프트를 `$omni-research`로 시작하세요.
 
-Codex 앱에서는 **Add plugin marketplace**를 선택해 소스에 `Q07K/omni-research`, Git ref에 `v0.4.0`을 입력합니다. 추가한 마켓플레이스에서 **Omni Research**를 설치하세요. [Codex에서 마켓플레이스를 추가하는 방법](https://github.com/openai/community-plugins#add-it-to-codex)
+Codex 앱에서는 **Add plugin marketplace**를 선택해 소스에 `Q07K/omni-research`, Git ref에 `v0.5.0`을 입력합니다. 추가한 마켓플레이스에서 **Omni Research**를 설치하세요. [Codex에서 마켓플레이스를 추가하는 방법](https://github.com/openai/community-plugins#add-it-to-codex)
 
 설치하면 사용자 범위에서 플러그인이 켜집니다. 특정 프로젝트에서만 사용하려면 사용자 설정에서 끄고, 신뢰한 프로젝트의 `.codex/config.toml`에서 `[plugins."omni-research@omni-research-marketplace"]` 아래에 `enabled = true`를 설정합니다. [프로젝트별 설정](https://developers.openai.com/plugins/build/plugins#enable-or-disable-a-plugin-for-a-repo)
 
@@ -36,7 +42,7 @@ Codex 앱에서는 **Add plugin marketplace**를 선택해 소스에 `Q07K/omni-
 
 `v0.4.0`은 학술 인용, 웹 검색·본문 수집, 공개 커뮤니티 검색 경로를 늘리고 독립적인 조사 갈래를 최대 8개까지 묶어 처리합니다. 주제로 지난 조사를 찾고, 여러 조사에 걸쳐 인물·조직·기술과 시점별 관계를 원문까지 따라갈 수 있습니다. 타임라인·상충 근거·남은 질문은 별도 보고서로도 저장합니다. [검색과 근거 추적](plugins/omni-research/skills/omni-research/references/research-workflows.md)
 
-시간이 되면 새 자료를 조사하는 모니터를 직접 실행하거나 예약 작업에서 호출할 수 있습니다. 중단된 모니터는 마지막 체크포인트에서 이어가며, 확인하지 못한 기간은 다음 비교에 포함합니다. 확장 데이터는 형식 5로 저장하며 형식 1~4도 읽을 수 있습니다. [모니터링과 저장본 사용법](plugins/omni-research/skills/omni-research/references/research-workflows.md)
+시간이 되면 새 자료를 조사하는 모니터를 직접 실행하거나 예약 작업에서 호출할 수 있습니다. 중단된 모니터는 마지막 체크포인트에서 이어가며, 확인하지 못한 기간은 다음 비교에 포함합니다. 이 기능은 형식 5부터 지원합니다. [모니터링과 저장본 사용법](plugins/omni-research/skills/omni-research/references/research-workflows.md)
 
 JSON의 사건 날짜와 출처 ID를 사용하면 타임라인이나 근거 연결을 그릴 수 있습니다. 아래 그림은 실제 테스트 결과의 일부입니다. 첫 세션에서 공개 출처 4개를 확인했고, 새 세션에서 저장본을 읽어 출처 2개를 추가했습니다. 후속 발견에는 기존 출처와 새 출처를 함께 인용했습니다. [예시 보고서](examples/si-kilogram/report.md) · [예시 JSON](examples/si-kilogram/research.json)
 

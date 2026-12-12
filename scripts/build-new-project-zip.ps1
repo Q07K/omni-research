@@ -20,6 +20,7 @@ $entries = [ordered]@{
     'scripts/install-pilot.mjs' = 'scripts/install-pilot.mjs'
     'tests/research-bundle.test.mjs' = 'tests/research-bundle.test.mjs'
     'tests/research-workflows.test.mjs' = 'tests/research-workflows.test.mjs'
+    'tests/research-team.test.mjs' = 'tests/research-team.test.mjs'
     'tests/research-evaluation.mjs' = 'tests/research-evaluation.mjs'
     'tests/research-evaluation-run.mjs' = 'tests/research-evaluation-run.mjs'
     'tests/research-evaluation.test.mjs' = 'tests/research-evaluation.test.mjs'
