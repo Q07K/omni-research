@@ -2,6 +2,7 @@
 
 | Requirement | Workflow | Expected result | Check |
 | --- | --- | --- | --- |
+| Merge independent workers | Run two isolated researchers, retry one failure and compare their claims | Budget includes overlapping queries, shared sources map to one ID, links retain both references, invalid reviews and excessive usage fail | `research-team.test.mjs` |
 | Save and resume | Save cited research, then load and extend it in a separate process | Prior source IDs and evidence remain usable, previous snapshot is intact | `research-bundle.test.mjs` |
 | Version independently | Read a supported schema from an older producer and reject an unknown schema | Readers use the format version for compatibility | `research-bundle.test.mjs` |
 | Keep evidence valid | Save with a missing source ID, or reuse a saved output directory | Invalid saves fail and the original output is intact | `research-bundle.test.mjs` |
@@ -53,9 +54,12 @@ The CLI runner supports a repeatable pilot with native web search in both arms. 
 ```sh
 node tests/research-evaluation-run.mjs pilot-baseline si-kilogram 6 gpt-6.2-sol low 2026-12-11 plain-codex
 node tests/research-evaluation-run.mjs pilot-omni si-kilogram 6 gpt-6.2-sol low 2026-12-11 omni
+node tests/research-evaluation-run.mjs pilot-team si-kilogram 6 gpt-6.2-sol low 2026-12-11 omni-team
 ```
 
-The pilot uses a four-round candidate plan and reserves part of the search budget for later rounds. It rejects a run that exceeds measured query limits. Include every planning, research, repair, and synthesis call in candidate usage. Treat the prompt budget and observed query strings as separate records.
+The discovery pilot allows five rounds for two initial perspectives, a counterexample, a missing record and a further lead. Keep historical four-round runs separate. It rejects a run that exceeds measured query limits. Include every planning, research, repair, and synthesis call in candidate usage. Treat the prompt budget and observed query strings as separate records.
+
+For a first-report comparison, withhold prior bundles and follow-up hints. Review the reports blind. For each verified finding unique to one report, record its source and how it changes the answer, boundaries, causal explanation or choices. Check core omissions and false positives on both sides. Compare Deep Research separately when its tools or model cannot be matched.
 
 Keep both reports and tool logs. Write one assessment JSON per run with the following fields. Include one `checks` entry per rubric ID and use the source links from that run. Record unreported token usage as `null`.
 

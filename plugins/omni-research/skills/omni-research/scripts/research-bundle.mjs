@@ -6,12 +6,14 @@ import { applyBatch, applyRound, closeRun, explorationData, frontierStatus, load
 import { buildGraph, collectResearch, fingerprint, lookupResearch, lookupTopics, planMonitoring, seedResearch, traceGraph } from './research-collection.mjs';
 import { compareResearch, makeReviewPlan, readEvidence, readReview, reviewWindow } from './research-review.mjs';
 import { channelPlan, discover, requiresExpandedRoute } from './research-discovery.mjs';
+import { assignments, runTeam, teamDrafts } from './research-team.mjs';
 
 const LEGACY_SCHEMA_VERSION = 1;
 const FRONTIER_SCHEMA_VERSION = 2;
 const SCHEMA_VERSION = 3;
 const EVIDENCE_SCHEMA_VERSION = 4;
 const EXPANDED_SCHEMA_VERSION = 5;
+const DISCOVERY_SCHEMA_VERSION = 6;
 const CHECKPOINT_VERSION = 2;
 const DEFAULT_REPORT_LABELS = {
   title: 'Omni Research',
@@ -42,8 +44,8 @@ function readJson(input) {
 
 function validateBundle(value) {
   const bundle = object(value, 'research bundle');
-  if (![LEGACY_SCHEMA_VERSION, FRONTIER_SCHEMA_VERSION, SCHEMA_VERSION, EVIDENCE_SCHEMA_VERSION, EXPANDED_SCHEMA_VERSION].includes(bundle.schema_version)) {
-    throw new Error(`Unsupported schema_version ${JSON.stringify(bundle.schema_version)}; expected 1–5`);
+  if (![LEGACY_SCHEMA_VERSION, FRONTIER_SCHEMA_VERSION, SCHEMA_VERSION, EVIDENCE_SCHEMA_VERSION, EXPANDED_SCHEMA_VERSION, DISCOVERY_SCHEMA_VERSION].includes(bundle.schema_version)) {
+    throw new Error(`Unsupported schema_version ${JSON.stringify(bundle.schema_version)}; expected 1–6`);
   }
   const result = {
     schema_version: bundle.schema_version,
@@ -53,7 +55,7 @@ function validateBundle(value) {
   if (bundle.schema_version !== LEGACY_SCHEMA_VERSION) {
     result.exploration = readExploration(result, bundle.exploration, {
       adaptive: bundle.schema_version >= SCHEMA_VERSION, extended: bundle.schema_version >= EVIDENCE_SCHEMA_VERSION,
-      expanded: bundle.schema_version === EXPANDED_SCHEMA_VERSION,
+      expanded: bundle.schema_version >= EXPANDED_SCHEMA_VERSION, discovery: bundle.schema_version >= DISCOVERY_SCHEMA_VERSION,
     });
   }
   if (bundle.schema_version >= EVIDENCE_SCHEMA_VERSION) {
@@ -120,8 +122,14 @@ function renderReport(bundle, report) {
     `${eventDate ? `**${eventDate}** ` : ''}${entry} ${cite(ids)}`;
   const bullets = (values) => values.length ? values.map((value) => `- ${value}`).join('\n') : `- ${labels.empty}`;
 
+  const checks = (bundle.exploration?.runs.at(-1)?.rounds ?? [])
+    .filter(({ probe, resolution }) => probe && resolution)
+    .map(({ probe, resolution }) => {
+      const ids = resolution.finding_ids.flatMap((id) => bundle.findings[Number(id.slice(1)) - 1].source_ids);
+      return `**${probe.question}** ${probe.impact} ${cite([...new Set(ids)])}`;
+    });
   const sections = {
-    summary: `## ${labels.summary}\n\n${bundle.summary}`,
+    summary: `## ${labels.summary}\n\n${bundle.summary}` + (checks.length ? '\n\n' + bullets(checks) : ''),
     findings: `## ${labels.findings}\n\n${bullets(bundle.findings.map(withEvidence))}`,
     timeline: `## ${labels.timeline}\n\n${bullets(bundle.timeline.map(withEvidence))}`,
     conflicts: `## ${labels.conflicts}\n\n${bullets(bundle.conflicts.map(withEvidence))}`,
@@ -307,7 +315,8 @@ function finishCheckpoint(checkpoint, draft) {
   const extended = expanded || Object.keys(evidence).length > 0 || input.review || previous?.schema_version === EVIDENCE_SCHEMA_VERSION ||
     state.run.rounds.some((round) => round.batch_size || round.route_attempts);
   if (extended && state.run.policy_version !== 2) throw new Error('Start a new run to record extended evidence');
-  const schema_version = expanded ? EXPANDED_SCHEMA_VERSION : extended ? EVIDENCE_SCHEMA_VERSION
+  const schema_version = state.run.discovery || previous?.schema_version === DISCOVERY_SCHEMA_VERSION
+    ? DISCOVERY_SCHEMA_VERSION : expanded ? EXPANDED_SCHEMA_VERSION : extended ? EVIDENCE_SCHEMA_VERSION
     : state.run.policy_version === 2 ? SCHEMA_VERSION : FRONTIER_SCHEMA_VERSION;
   const bundle = { schema_version, plugin_version: pluginVersion(), ...validated, exploration: explorationData(state) };
   if (Object.keys(evidence).length) bundle.evidence = evidence;
@@ -365,9 +374,22 @@ async function main([command, ...args]) {
     console.log(JSON.stringify(parallelWork(readCheckpoint(args[0]).state), null, 2));
     return;
   }
-  if (['record', 'record-batch'].includes(command) && args.length === 2) {
+  if (command === 'team-run' && args.length >= 1 && args.length <= 3) {
+    const { state, question } = readCheckpoint(args[0], { full: true });
+    const jobs = assignments(state, question, parallelWork(state).slots);
+    const packet = await runTeam(args[0], state.run.id, jobs, args[1], args[2]);
+    const file = join(args[0], 'team', 'packet.json');
+    if (!existsSync(file)) writeFileSync(file, json(packet), { flag: 'wx' });
+    else if (fingerprint(readJson(file)) !== fingerprint(packet)) throw new Error('Existing team packet differs');
+    console.log(json(packet));
+    return;
+  }
+  if (['record', 'record-batch', 'team-merge'].includes(command) && args.length === 2) {
     const { state, question, entries, input: checkpoint } = readCheckpoint(args[0]);
-    const input = readJson(args[1]);
+    const draft = readJson(args[1]);
+    const input = command === 'team-merge'
+      ? teamDrafts(state, assignments(state, question, parallelWork(state).slots), readJson(join(args[0], 'team', 'packet.json')), draft)
+      : draft;
     const recorded_at = new Date().toISOString();
     const timestamped = (draft) => ({ ...object(draft, 'round'), recorded_at });
     const rounds = command === 'record'
@@ -452,6 +474,8 @@ async function main([command, ...args]) {
       '  frontier <checkpoint-dir> [--full]',
       '  record <checkpoint-dir> <round.json>',
       '  batch <checkpoint-dir>',
+      '  team-run <checkpoint-dir> [model] [reasoning-effort]',
+      '  team-merge <checkpoint-dir> <review.json>',
       '  record-batch <checkpoint-dir> <rounds.json>',
       '  finish <checkpoint-dir> <draft.json> <new-output-dir>',
       '  review-plan <audit|update> <research.json> [since] [through]',

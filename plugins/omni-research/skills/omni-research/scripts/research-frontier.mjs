@@ -3,6 +3,8 @@ import { isDeepStrictEqual } from 'node:util';
 import { evidence, list, object, source, text, urlKey, webUrl } from './research-data.mjs';
 import { assessFindings, assessResolution, emptyGain, findingId, wordingKey as key } from './research-findings.mjs';
 import { readRouteAttempts, requiresExpandedRoute } from './research-discovery.mjs';
+import { discoveryContext, firstPassQueue, prepareDiscovery, queryAllowance, readProbe, validateDiscovery } from './research-first-pass.mjs';
+import { validateTeam } from './research-team.mjs';
 
 const PROFILES = {
   quick: { max_rounds: 4, max_searches: 8, max_depth: 2 },
@@ -29,10 +31,11 @@ function timestamp(value, field) {
   return value;
 }
 
-function leadDraft(value, field, dimensions) {
+function leadDraft(value, field, dimensions, discovery = false) {
   const input = object(value, field);
   if (!['high', 'normal'].includes(input.priority)) throw new Error(`${field}.priority must be high or normal`);
   const draft = { question: text(input.question, `${field}.question`), priority: input.priority, reason: text(input.reason, `${field}.reason`) };
+  if (discovery && input.probe !== undefined) draft.probe = text(input.probe, field + '.probe');
   if (dimensions && input.dimension !== undefined) {
     draft.dimension = text(input.dimension, `${field}.dimension`);
     if (!dimensions.includes(draft.dimension)) throw new Error(`${field}.dimension must be a planned dimension`);
@@ -59,7 +62,7 @@ function baseState(previous) {
 
 function addLead(state, draft, parent, discoveredAt) {
   const adaptive = state.run.policy_version === 2;
-  const dimension = draft.dimension ?? (state.run.dimensions?.includes(parent?.dimension) ? parent.dimension : undefined);
+  const dimension = draft.dimension ?? (state.run.discovery || state.run.dimensions?.includes(parent?.dimension) ? parent?.dimension : undefined);
   const existing = state.leads.find(({ question }) => key(question) === key(draft.question));
   const discovery = parent && { parent_lead_id: parent.id, source_ids: draft.discovered_from, discovered_at: discoveredAt };
   if (existing) {
@@ -106,7 +109,9 @@ function beginRun(state, value) {
   if (!Object.hasOwn(PROFILES, budget)) throw new Error('budget must be quick, standard, deep, or omni');
   const defaults = PROFILES[budget];
   const dimensions = adaptive ? [...new Set(strings(input.dimensions ?? [], 'dimensions'))] : undefined;
-  const roots = list(input.roots, 'roots').map((entry, index) => leadDraft(entry, `roots[${index}]`, dimensions));
+  const discovery = input.discovery === true;
+  if (discovery && (!adaptive || state.runs.length)) throw new Error('Discovery requires a fresh adaptive investigation');
+  const roots = list(input.roots, 'roots').map((entry, index) => leadDraft(entry, `roots[${index}]`, dimensions, discovery));
   const reopened = [...new Set(strings(input.reopen_lead_ids ?? [], 'reopen_lead_ids'))];
   for (const leadId of reopened) {
     const lead = state.leads.find((entry) => entry.id === leadId);
@@ -132,6 +137,10 @@ function beginRun(state, value) {
     state.run.parallelism = parallelism;
   }
   for (const root of roots) addLead(state, root, null, startedAt);
+  if (discovery) {
+    state.run.discovery = true;
+    validateDiscovery(state.run, state.leads);
+  }
   if (!state.leads.some((lead) => lead.status === 'pending')) throw new Error('Supply a new or reopened lead for this run');
   state.inheritedIds = new Set(state.sources.map(({ id }) => id));
   state.queries = new Set();
@@ -158,6 +167,15 @@ export function startRun(plan, previous) {
     parallelism: plan.parallelism,
   };
   const question = previous?.question ?? text(plan.question, 'question');
+  if (plan.discovery !== undefined && typeof plan.discovery !== 'boolean') throw new Error('discovery must be boolean');
+  const fresh = !previous || plan.reuse !== undefined;
+  if (plan.discovery && !fresh) throw new Error('Use discovery on a fresh investigation');
+  if (plan.discovery ?? (fresh && (plan.dimensions?.length || plan.probes))) {
+    run.discovery = true;
+    run.dimensions = [...new Set(strings(run.dimensions ?? [], 'dimensions'))];
+    if (!run.dimensions.length && !roots.length) throw new Error('Discovery requires an initial lead or dimension');
+    prepareDiscovery(plan, question, run.dimensions, roots);
+  }
   return { question, state: beginRun(baseState(previous), run) };
 }
 
@@ -172,7 +190,9 @@ function leadStatusCounts({ leads }) {
 }
 
 function dimensionProgress(state) {
-  return state.run.dimensions.map((dimension) => ({
+  const dimensions = new Set(state.run.dimensions);
+  if (state.run.discovery) for (const lead of state.leads) if (lead.dimension) dimensions.add(lead.dimension);
+  return [...dimensions].map((dimension) => ({
     dimension,
     attempted: state.attemptedDimensions.has(dimension),
     lead_status_counts: leadStatusCounts({ leads: state.leads.filter((lead) => lead.dimension === dimension) }),
@@ -189,6 +209,14 @@ function nextDecision(state) {
   if (state.usage.rounds >= limits.max_rounds) return { ...remaining, stop_kind: 'round_budget' };
   const eligible = pending.filter(({ depth }) => depth <= limits.max_depth);
   if (!eligible.length) return { ...remaining, stop_kind: 'depth_limit' };
+  if (state.run.discovery) {
+    const queue = firstPassQueue(state, eligible);
+    const first = queue[0];
+    if (first) return {
+      ...remaining, next_lead_id: first.id, selection: first.probe ?? 'coverage',
+      max_searches: queryAllowance(state, remaining.remaining_searches, queue),
+    };
+  }
   const high = eligible.filter(({ priority }) => priority === 'high');
   const adaptive = state.run.policy_version === 2;
   const untried = adaptive ? eligible.filter(({ id }) => !state.attempts.has(id)) : [];
@@ -214,6 +242,7 @@ export function parallelWork(state) {
   const first = state.leads.find(({ id }) => id === decision.next_lead_id);
   if (state.run.policy_version !== 2 || !first?.dimension || decision.remaining_searches < 2 ||
       state.run.limits.max_rounds - state.usage.rounds < 2) return { slots: [] };
+  const queue = state.run.discovery ? firstPassQueue(state, state.leads.filter(({ status }) => status === 'pending')) : [];
   const count = Math.min(state.run.parallelism ?? 2, decision.remaining_searches, state.run.limits.max_rounds - state.usage.rounds);
   const selected = [first];
   const dimensions = new Set([first.dimension]);
@@ -221,13 +250,14 @@ export function parallelWork(state) {
     const alternatives = state.leads.filter(({ dimension }) => dimension && !dimensions.has(dimension));
     const other = nextDecision({ ...state, leads: alternatives });
     const next = alternatives.find(({ id }) => id === other.next_lead_id);
-    if (!next) break;
+    if (!next || (queue.length && !queue.includes(next))) break;
     selected.push(next);
     dimensions.add(next.dimension);
   }
   if (selected.length < 2) return { slots: [] };
-  const reserved = Math.floor(decision.remaining_searches / selected.length);
-  const extra = decision.remaining_searches % selected.length;
+  const available = queryAllowance(state, decision.remaining_searches, queue, selected.length);
+  const reserved = Math.floor(available / selected.length);
+  const extra = available % selected.length;
   return {
     slots: selected.map((lead, index) => ({
       number: state.usage.rounds + index + 1, lead_id: lead.id, lead,
@@ -240,7 +270,9 @@ export function applyBatch(state, drafts) {
   const records = list(drafts, 'parallel rounds');
   const { slots } = parallelWork(state);
   if (slots.length < 2 || records.length !== slots.length) throw new Error('A parallel batch requires all reserved branches');
-  return records.map((draft, index) => applyRound(state, draft, slots[index], index === 0 ? slots.length : undefined));
+  const rounds = records.map((draft, index) => applyRound(state, draft, slots[index], index === 0 ? slots.length : undefined));
+  validateTeam(rounds);
+  return rounds;
 }
 
 function replayRounds(state, rounds, { verify = false } = {}) {
@@ -271,8 +303,9 @@ export function frontierStatus(state, question, { full = false, lastRound } = {}
     const id = findingId(index);
     return { ...finding, ...state.assessments.get(id), id };
   };
+  const lead = state.leads.find(({ id }) => id === status.decision.next_lead_id);
+  if (state.run.discovery && lead?.probe) status.discovery = discoveryContext(state, lead);
   if (adaptive && !full) {
-    const lead = state.leads.find(({ id }) => id === status.decision.next_lead_id);
     const lastAttempt = state.lastRounds.get(lead?.id);
     const relevantIds = new Set([...(lead?.discovered_from ?? []), ...(lastAttempt?.visited_source_ids ?? [])]);
     const related = state.findings.map(withId).filter(({ source_ids }) => source_ids.some((id) => relevantIds.has(id))).slice(-12);
@@ -290,8 +323,10 @@ export function frontierStatus(state, question, { full = false, lastRound } = {}
     ...status, limits: state.run.limits, leads: state.leads, sources: state.sources,
     findings: adaptive ? state.findings.map(withId) : state.findings,
     prior_searches: [...new Set(state.runs.flatMap(({ rounds }) => rounds.flatMap(({ queries }) => queries)))],
-    round_history: state.run.rounds.map(({ number, lead_id, queries, visited_source_ids, attempted_urls, outcome, reason, new_findings, route_attempts }) =>
+    round_history: state.run.rounds.map(({ number, lead_id, queries, visited_source_ids, attempted_urls, outcome, reason, new_findings, route_attempts, probe, team }) =>
       ({ number, lead_id, queries, visited_source_ids, attempted_urls, outcome, reason, new_findings,
+        ...(team ? { team } : {}),
+        ...(probe ? { probe } : {}),
         ...(route_attempts ? { route_attempts } : {}) })),
   };
 }
@@ -346,10 +381,16 @@ export function applyRound(state, value, slot, batchSize) {
   const recordedAt = timestamp(input.recorded_at, 'round.recorded_at');
   const queries = strings(input.queries, 'round.queries');
   if (queries.length > decision.remaining_searches) throw new Error('Round exceeds the remaining search budget');
+  if (decision.max_searches !== undefined && queries.length > decision.max_searches) {
+    throw new Error(`Round exceeds reserved search budget of ${decision.max_searches}`);
+  }
   const queryKeys = new Set(state.queries);
+  if (input.team && (!slot || !state.run.discovery || input.team.dimension !== lead.dimension)) {
+    throw new Error('Team records require a matching discovery batch');
+  }
   for (const query of queries) {
     const normalized = key(query);
-    if (queryKeys.has(normalized)) throw new Error(`Search query is already recorded in this run: ${query}`);
+    if (queryKeys.has(normalized) && !input.team) throw new Error(`Search query is already recorded in this run: ${query}`);
     queryKeys.add(normalized);
   }
 
@@ -370,7 +411,8 @@ export function applyRound(state, value, slot, batchSize) {
     ? { findings: assessed.findings, newFindings: assessed.gain.claim_novelty }
     : roundFindings(state, input.findings, visited);
   const children = list(input.leads, 'round.leads').map((entry, index) => {
-    const child = leadDraft(entry, `round.leads[${index}]`, state.run.dimensions);
+    const child = leadDraft(entry, `round.leads[${index}]`, state.run.discovery ? undefined : state.run.dimensions);
+    if (state.run.discovery && entry.dimension !== undefined) child.dimension = text(entry.dimension, 'child dimension');
     const from = [...new Set(strings(entry.discovered_from, 'discovered_from'))];
     if (!from.length || from.some((id) => !visited.has(id))) throw new Error('A child lead must cite an inspected source from this round');
     return { ...child, discovered_from: from };
@@ -391,7 +433,14 @@ export function applyRound(state, value, slot, batchSize) {
     leads: children, outcome, reason, new_findings: newFindings,
   };
   if (batchSize !== undefined) round.batch_size = batchSize;
+  if (input.team) round.team = input.team;
   if (routes.length) round.route_attempts = routes;
+  if (state.run.discovery && lead.probe && outcome !== 'excluded') {
+    round.probe = readProbe(input.probe, state, lead);
+    if (!queries.length && !attemptedUrls.length && !routes.length && !sources.length) {
+      throw new Error('A probe requires a new search, source or route attempt');
+    }
+  } else if (input.probe !== undefined) throw new Error('Unexpected probe for this round');
   if (assessed) {
     const resolution = assessResolution(input.resolution, outcome, assessed.known, visited);
     round.findings = assessed.entries;
@@ -494,7 +543,7 @@ export function loadSnapshot(snapshot) {
   return state;
 }
 
-export function readExploration(bundle, value, { adaptive = false, extended = false, expanded = false } = {}) {
+export function readExploration(bundle, value, { adaptive = false, extended = false, expanded = false, discovery = false } = {}) {
   const input = object(value, 'exploration');
   const sourceCount = integer(input.base_source_count, 'exploration.base_source_count');
   const findingCount = integer(input.base_finding_count, 'exploration.base_finding_count');
@@ -507,6 +556,7 @@ export function readExploration(bundle, value, { adaptive = false, extended = fa
   let result;
   for (const entry of runs) {
     const run = object(entry, 'research run');
+    if (run.discovery && !discovery) throw new Error('First-pass discovery requires schema 6');
     if (!adaptive && run.policy_version !== undefined) throw new Error('Schema 2 requires the original research policy');
     if (state.run?.policy_version === 2 && run.policy_version !== 2) throw new Error('Cannot return to the original research policy');
     beginRun(state, run);
